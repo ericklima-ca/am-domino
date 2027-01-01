@@ -9,6 +9,10 @@ rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/ericklima-ca/am-domino"
 
+[workspace.dependencies]
+am-domino-ai = { path = "crates/ai" }
+am-domino-core = { path = "crates/core" }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

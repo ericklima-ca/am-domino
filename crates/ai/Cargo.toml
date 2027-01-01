@@ -1,0 +1,14 @@
+[package]
+name = "am-domino-ai"
+description = "Computer players for Amazonian dominoes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+am-domino-core.workspace = true

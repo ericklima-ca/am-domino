@@ -1,4 +1,4 @@
-use crate::{Tile, TileSet};
+use crate::{Action, Tile, TileSet};
 
 /// One of the four directions growing out of the opening double.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -95,6 +95,24 @@ impl Board {
             _ => 0,
         };
         arms + opening
+    }
+
+    /// The layout after `action`, or `None` if the tile can't go there. Checks
+    /// only the layout, not whether anyone holds the tile or has to play it.
+    pub fn after(&self, action: Action) -> Option<Board> {
+        let mut board = *self;
+        let fits = match action {
+            Action::Open(tile) => {
+                let fits = self.opening.is_none() && tile.is_double();
+                if fits {
+                    board.open(tile);
+                }
+                fits
+            }
+            Action::Play(tile, arm) => board.join(tile, arm),
+            Action::Pass => true,
+        };
+        fits.then_some(board)
     }
 
     fn main_arms_covered(&self) -> bool {

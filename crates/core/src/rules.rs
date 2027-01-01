@@ -1,6 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
+use crate::{Action, Board};
+
 /// What varies between tables and regions.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Ruleset {
@@ -48,7 +50,20 @@ impl Ruleset {
         Ok(())
     }
 
-    pub(crate) fn round_down(&self, pips: u32) -> u32 {
+    /// What the exposed ends are worth to whoever played `action`, leaving
+    /// `board`.
+    pub fn ends_points(&self, action: Action, board: &Board) -> u32 {
+        let can_score = match action {
+            Action::Open(_) => self.opening_scores,
+            Action::Play(..) => true,
+            Action::Pass => false,
+        };
+        let count = board.count();
+        if can_score && count % u32::from(self.multiple) == 0 { count } else { 0 }
+    }
+
+    /// Rounds leftover pips down to what they score.
+    pub fn round_down(&self, pips: u32) -> u32 {
         pips - pips % u32::from(self.multiple)
     }
 }
