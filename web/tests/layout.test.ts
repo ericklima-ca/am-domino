@@ -10,23 +10,25 @@ beforeAll(async () => {
 
 /** The table's inner size on screens from a small phone to a desktop, both ways round. */
 const TABLES = [
-	[276, 269],
-	[346, 335],
-	[346, 493],
+	[276, 253],
+	[346, 319],
+	[346, 477],
+	[368, 539],
 	[324, 174],
 	[565, 244],
-	[724, 638],
-	[836, 281],
-	[1440, 722],
+	[724, 622],
+	[836, 265],
+	[1440, 706],
 	[500, 500]
 ];
 
 /** Edges of a tile in units, whichever way it lies. */
 function edges({ x, y, angle }: Placed, unit: number) {
-	const flat = Math.round(angle) % 180 === 0;
-	const [w, h] = flat ? [1, 0.5] : [0.5, 1];
+	const [w, h] = flat(angle) ? [1, 0.5] : [0.5, 1];
 	return { left: x / unit - w, right: x / unit + w, top: y / unit - h, bottom: y / unit + h };
 }
+
+const flat = (angle: number) => Math.round(angle) % 180 === 0;
 
 function overlap(a: ReturnType<typeof edges>, b: ReturnType<typeof edges>) {
 	const gap = 1e-6;
@@ -38,48 +40,87 @@ function overlap(a: ReturnType<typeof edges>, b: ReturnType<typeof edges>) {
 	);
 }
 
-/** Where a tile's half sits, in pixels: 0 is the inner one. */
+/** Where a tile's half sits, in units: 0 is the inner one. */
 function half({ x, y, angle }: Placed, unit: number, which: 0 | 1) {
-	const reach = (which - 0.5) * unit;
+	const reach = which - 0.5;
 	const radians = (angle * Math.PI) / 180;
-	return { x: x + reach * Math.cos(radians), y: y + reach * Math.sin(radians) };
+	return { x: x / unit + reach * Math.cos(radians), y: y / unit + reach * Math.sin(radians) };
 }
 
-function check(arms: Halves[][], width: number, height: number) {
-	const next = arms.map((): Halves => [0, 1]);
-	const table = layout(arms, width, height, next);
-	const tiles = [table.opening, ...table.arms.flat(), ...table.next.map((spot) => spot!)];
-	expect(tiles.length).toBe(1 + arms.flat().length + 4);
-	const boxes = tiles.map((tile) => edges(tile, table.unit));
-	for (const [i, box] of boxes.entries()) {
-		expect(Math.max(-box.left, box.right) * table.unit).toBeLessThanOrEqual(width / 2 + 0.01);
-		expect(Math.max(-box.top, box.bottom) * table.unit).toBeLessThanOrEqual(height / 2 + 0.01);
-		for (const other of boxes.slice(i + 1)) expect(overlap(box, other)).toBe(false);
-	}
-	// Joined halves of neighbours are one unit apart, unless a double lies across.
-	for (const [i, arm] of arms.entries()) {
-		for (let j = 1; j < arm.length; j++) {
-			if (arm[j][0] === arm[j][1] || arm[j - 1][0] === arm[j - 1][1]) continue;
-			const a = half(table.arms[i][j - 1], table.unit, 1);
-			const b = half(table.arms[i][j], table.unit, 0);
-			expect(Math.hypot(a.x - b.x, a.y - b.y) / table.unit).toBeCloseTo(1);
+/** Everything a table must get right, with any tile shown where it could go next. */
+function check(arms: Halves[][], order: number[], width: number, height: number) {
+	const sides = arms[0].length > 0 && arms[1].length > 0;
+	for (const spare of [[0, 1], [0, 0]] as Halves[]) {
+		// A double can't follow another.
+		const next = arms.map((arm, i) =>
+			(i < 2 || sides) && !(spare[0] === spare[1] && isDouble(arm.at(-1) ?? [6, 6])) ? spare : null
+		);
+		const table = layout(arms, order, width, height, next);
+		const shown = table.next.filter((spot) => spot !== null);
+		expect(shown.length).toBe(next.filter((tile) => tile).length);
+		const tiles = [table.opening, ...table.arms.flat()];
+		expect(tiles.length).toBe(1 + order.length);
+		const boxes = [...tiles, ...shown].map((tile) => edges(tile, table.unit));
+		for (const [i, box] of boxes.entries()) {
+			expect(Math.max(-box.left, box.right) * table.unit).toBeLessThanOrEqual(width / 2 + 0.01);
+			expect(Math.max(-box.top, box.bottom) * table.unit).toBeLessThanOrEqual(height / 2 + 0.01);
+			for (const other of boxes.slice(i + 1)) expect(overlap(box, other)).toBe(false);
 		}
 	}
-	return table.unit;
+	const { opening, arms: laid, unit } = layout(arms, order, width, height);
+	for (const [i, arm] of laid.entries()) {
+		for (const [j, tile] of arm.entries()) {
+			const before = j === 0 ? opening : arm[j - 1];
+			const doubles = [isDouble(j === 0 ? [6, 6] : arms[i][j - 1]), isDouble(arms[i][j])];
+			// Joined halves are one unit apart, unless a double lies across.
+			if (!doubles[0] && !doubles[1]) {
+				const [a, b] = [half(before, unit, 1), half(tile, unit, 0)];
+				expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(1);
+			}
+			// Tiles lying the same way are end to end, never flat against each other.
+			if (flat(before.angle) === flat(tile.angle)) {
+				const [along, beside] = flat(tile.angle) ? (['x', 'y'] as const) : (['y', 'x'] as const);
+				expect(tile[beside]).toBeCloseTo(before[beside]);
+				expect(Math.abs(tile[along] - before[along]) / unit).toBeCloseTo(2);
+			}
+			// A double always lies across what it was played on.
+			if (doubles[1]) expect(flat(before.angle)).not.toBe(flat(tile.angle));
+		}
+	}
+	return unit;
+}
+
+const isDouble = ([a, b]: Halves) => a === b;
+
+/** A place relative to the opening, in thousandths of a unit. */
+function relative(opening: Placed, unit: number, { x, y, angle }: Placed) {
+	// Adding 0 turns -0 into 0.
+	return [(x - opening.x) / unit, (y - opening.y) / unit, angle].map((n) => Math.round(n * 1000) + 0);
+}
+
+/** Every tile's place: what must never change. */
+function shape(arms: Halves[][], order: number[], [width, height]: number[]) {
+	const { unit, opening, arms: laid } = layout(arms, order, width, height);
+	return laid.map((arm) =>
+		arm.map((tile) => relative(opening, unit, tile))
+	);
 }
 
 test('tiles of real matches never overlap, leave the table or come apart', () => {
-	const smallest = TABLES.map(() => Infinity);
+	const units: number[][] = TABLES.map(() => []);
 	for (let seed = 0n; seed < 60n; seed++) {
 		const game = new Game(seed);
 		for (let turn = 0; ; turn++) {
 			const state: State = JSON.parse(game.state());
 			if (state.status === 'matchOver') break;
 			if (state.opening) {
-				// One size per position keeps the test quick; all sizes get their share.
-				const at = turn % TABLES.length;
-				const [width, height] = TABLES[at];
-				smallest[at] = Math.min(smallest[at], check(state.arms, width, height));
+				// Every position at one size, and every finished table at all of them.
+				const over = state.status === 'roundOver';
+				for (const [at, [width, height]] of TABLES.entries()) {
+					if (!over && at !== turn % TABLES.length) continue;
+					const unit = check(state.arms, state.order, width, height);
+					if (over) units[at].push(unit);
+				}
 			}
 			if (state.status === 'roundOver') game.nextRound();
 			else if (state.turn === 0) game.play(state.legal[turn % state.legal.length]);
@@ -87,27 +128,60 @@ test('tiles of real matches never overlap, leave the table or come apart', () =>
 		}
 	}
 	// A tile is two units long; below this, pips are hard to read on a phone.
-	expect(Math.min(...smallest)).toBeGreaterThan(10);
-	console.log('smallest half-tile in pixels:', smallest.map(Math.round).join(', '));
+	expect(Math.min(...units.flat())).toBeGreaterThan(10);
+	for (const [at, size] of TABLES.entries()) {
+		const sorted = units[at].toSorted((a, b) => a - b).map(Math.round);
+		console.log(
+			`${size.join('x')}: half-tile when a round ends, smallest ${sorted[0]} px, usual ${sorted[sorted.length >> 1]} px`
+		);
+	}
+});
+
+test('a tile stays where it was laid, which is where it was shown', () => {
+	for (let seed = 100n; seed < 120n; seed++) {
+		const game = new Game(seed);
+		for (let turn = 0; ; turn++) {
+			const { status, arms, order, turn: seat, legal }: State = JSON.parse(game.state());
+			if (status === 'roundOver' || status === 'matchOver') {
+				for (const size of TABLES) {
+					const all = shape(arms, order, size);
+					const count = [0, 0, 0, 0];
+					for (const [n, arm] of order.entries()) {
+						const before = count.map((length, i) => arms[i].slice(0, length));
+						expect(shape(before, order.slice(0, n), size)).toEqual(
+							all.map((tiles, i) => tiles.slice(0, count[i]))
+						);
+						const next = arms.map((tiles, i) => (i === arm ? tiles[count[i]] : null));
+						const { unit, opening, next: shown } = layout(before, order.slice(0, n), size[0], size[1], next);
+						expect(relative(opening, unit, shown[arm]!)).toEqual(all[arm][count[arm]]);
+						count[arm]++;
+					}
+				}
+				if (status === 'matchOver') break;
+				game.nextRound();
+			} else if (seat === 0) game.play(legal[turn % legal.length]);
+			else game.botTurn();
+		}
+	}
+});
+
+test('an arm keeps straight while the table has room', () => {
+	// Reported from a phone: this used to turn on top of the 3-3, half the table empty.
+	const arm: Halves[] = [[6, 0], [0, 3], [3, 3], [3, 6]];
+	const { opening, arms } = layout([arm, [], [], []], [0, 0, 0, 0], 386, 455);
+	for (const { x } of arms[0]) expect(x).toBeCloseTo(opening.x);
 });
 
 test('even the longest possible arm fits', () => {
 	// 27 tiles on one arm: every double-six tile but the opening one.
 	const line = Array.from({ length: 27 }, (_, i): Halves => (i % 4 === 3 ? [1, 1] : [1, 2]));
 	for (const [width, height] of TABLES) {
-		for (let arm = 0; arm < 4; arm++) {
-			check([0, 1, 2, 3].map((i) => (i === arm ? line : [])), width, height);
+		for (const arm of [0, 1, 2, 3]) {
+			// Side arms open once both main arms have a tile.
+			const arms: Halves[][] = arm < 2 ? [[], [], [], []] : [[[6, 1]], [[6, 2]], [], []];
+			const start = arm < 2 ? [] : [0, 1];
+			arms[arm] = line.slice(start.length);
+			check(arms, [...start, ...arms[arm].map(() => arm)], width, height);
 		}
-	}
-});
-
-test('adding a tile moves nothing unless the table shrinks', () => {
-	const arm: Halves[] = [];
-	let before = layout([arm, [], [], []], 374, 560);
-	for (let i = 0; i < 20; i++) {
-		arm.push(i % 5 === 2 ? [3, 3] : [3, 4]);
-		const after = layout([arm, [], [], []], 374, 560);
-		if (after.unit === before.unit) expect(after.arms[0].slice(0, i)).toEqual(before.arms[0]);
-		before = after;
 	}
 });

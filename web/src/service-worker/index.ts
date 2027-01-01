@@ -9,7 +9,11 @@ const CACHE = `am-domino-${version}`;
 const FILES = [...immutable, ...assets, ...prerendered].map(({ path }) => resolve(path));
 
 self.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES)));
+	// Past the browser's own cache, which may still hold the previous release.
+	const fresh = FILES.map((file) => new Request(file, { cache: 'reload' }));
+	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)));
+	// Takes over at once; +layout.svelte then reloads the page.
+	self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

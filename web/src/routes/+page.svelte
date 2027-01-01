@@ -93,7 +93,7 @@
 		grid-area: table;
 		position: relative;
 		border: 6px solid var(--wood);
-		border-top-width: var(--rim);
+		border-block-width: var(--rim);
 		border-radius: 18px;
 		background: var(--table);
 	}
@@ -135,7 +135,7 @@
 			margin: 0;
 		}
 		.table {
-			border-top-width: 6px;
+			border-block-width: 6px;
 		}
 		.menu {
 			align-self: end;
@@ -162,7 +162,7 @@
 			height: min(100%, 320px);
 		}
 		.table {
-			border-top-width: var(--rim);
+			border-block-width: var(--rim);
 		}
 		.menu {
 			align-self: start;

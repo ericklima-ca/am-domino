@@ -19,7 +19,7 @@
 			return a === inner ? [a, b] : [b, a];
 		})
 	);
-	const places = $derived(width && height ? layout(game.arms, width, height, next) : null);
+	const places = $derived(width && height ? layout(game.arms, game.order, width, height, next) : null);
 
 	function halves(tile: string): Halves {
 		return [Number(tile[0]), Number(tile[1])];
@@ -143,10 +143,12 @@
 		}
 	}
 	.count {
+		/* On the table's near edge, where no tile can cover it. */
 		position: absolute;
-		left: 2px;
-		bottom: 0;
+		inset: auto 0 calc(-8px - var(--rim));
 		margin: 0;
+		text-align: center;
+		line-height: var(--rim);
 		font-size: 13px;
 		color: var(--quiet);
 		pointer-events: none;
@@ -155,5 +157,12 @@
 		color: var(--ink);
 		font-size: 17px;
 		font-variant-numeric: tabular-nums;
+	}
+	@media (orientation: landscape) and (max-height: 599.98px) {
+		/* Height is scarce: beside the hints, just below the table. */
+		.count {
+			inset: auto auto -48px 0;
+			line-height: 26px;
+		}
 	}
 </style>

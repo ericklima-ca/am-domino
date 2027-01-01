@@ -29,6 +29,8 @@ struct State {
     opening: Option<String>,
     /// Tiles on each arm from the centre out, as `[inner, outer]` halves.
     arms: [Vec<[u8; 2]>; 4],
+    /// The arm of each of those tiles, in the order they were played.
+    order: Vec<usize>,
     /// Suits each arm accepts now.
     open: [Option<u8>; 4],
     count: u32,
@@ -152,6 +154,7 @@ impl Game {
             }
             _ => None,
         };
+        let (arms, order) = arms(view.history.iter().map(|turn| turn.action));
         let names = |tiles: am_domino_core::TileSet| tiles.iter().map(|t| t.to_string()).collect();
         State {
             status,
@@ -163,7 +166,8 @@ impl Game {
             hand: names(view.hand),
             hand_sizes: view.hand_sizes.map(usize::from),
             opening: view.board.opening().map(|t| t.to_string()),
-            arms: arms(view.history.iter().map(|turn| turn.action)),
+            arms,
+            order,
             open: Arm::ALL.map(|arm| view.board.open_suit(arm)),
             count: view.board.count(),
             legal: distinct(&view.board, view.legal_actions()),
@@ -173,20 +177,23 @@ impl Game {
     }
 }
 
-/// The halves on each arm, in the order and direction they were laid.
-fn arms(actions: impl Iterator<Item = Action>) -> [Vec<[u8; 2]>; 4] {
+/// The halves on each arm, in the order and direction they were laid, and the
+/// arm each tile in turn went to.
+fn arms(actions: impl Iterator<Item = Action>) -> ([Vec<[u8; 2]>; 4], Vec<usize>) {
     let mut board = Board::default();
     let mut arms: [Vec<[u8; 2]>; 4] = Default::default();
+    let mut order = Vec::new();
     for action in actions {
         if let Action::Play(tile, arm) = action
             && let Some(inner) = board.open_suit(arm)
             && let Some(outer) = tile.other(inner)
         {
             arms[arm as usize].push([inner, outer]);
+            order.push(arm as usize);
         }
         board = board.after(action).unwrap_or(board);
     }
-    arms
+    (arms, order)
 }
 
 /// Drops plays that only differ by an arm that makes no difference.

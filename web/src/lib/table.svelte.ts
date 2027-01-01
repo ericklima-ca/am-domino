@@ -41,6 +41,8 @@ export class Table {
 	constructor() {
 		this.#game = load() ?? Game.start();
 		this.state = this.#game.state;
+		// From the deal on, so that reloading never changes the hand.
+		this.#save();
 		this.#advance();
 	}
 
