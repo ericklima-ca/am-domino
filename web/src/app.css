@@ -9,10 +9,40 @@
 	--tile: #f6f0df;
 	--tile-edge: #cbbf9f;
 	--pip: #1d1a16;
+	--tile-back-edge: #93855f;
+	/* The light behind each person, and what shows through the chair. */
+	--halo: #2d5045;
+	--halo-deep: #25443a;
+	/* Speech bubbles, and what is said in red. */
+	--paper: #fffaf0;
+	--pass: #a5331f;
+	/* How brightly the people are lit. */
+	--lit: 1;
 	--us: #ffb13d;
 	--them: #7cc8ee;
 	font-family: system-ui, sans-serif;
 	line-height: 1.35;
+}
+
+/* Set by lib/theme.svelte.ts. Ebony tiles with ivory pips, and nothing that glares. */
+:root[data-mode='dark'] {
+	--ground: #0a0e0d;
+	--table: #121a17;
+	--raised: #1b2622;
+	--wood: #30231a;
+	--ink: #e8e2d3;
+	--quiet: #93a49c;
+	--tile: #2c3331;
+	--tile-edge: #727d77;
+	--pip: #f0e9d8;
+	--tile-back-edge: #8d9892;
+	--halo: #22332c;
+	--halo-deep: #1a2822;
+	--us: #eda53a;
+	--them: #6fb6da;
+	--paper: #cfc8b6;
+	--pass: #86230f;
+	--lit: 0.82;
 }
 
 * {

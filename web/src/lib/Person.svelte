@@ -210,9 +210,10 @@
 		display: block;
 		width: 100%;
 		height: 100%;
+		opacity: var(--lit);
 	}
 	.light {
-		fill: #2d5045;
+		fill: var(--halo);
 	}
 	.floor {
 		fill: #0005;
@@ -224,7 +225,7 @@
 		fill: var(--edge);
 	}
 	.gap {
-		fill: #25443a;
+		fill: var(--halo-deep);
 	}
 	.hair {
 		fill: var(--hair);
@@ -337,7 +338,7 @@
 	}
 	.tiles rect {
 		fill: var(--tile);
-		stroke: #93855f;
+		stroke: var(--tile-back-edge);
 		stroke-width: 0.9;
 	}
 	.head {

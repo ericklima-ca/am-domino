@@ -88,8 +88,8 @@
 		height: 22px;
 		padding: 0 6px;
 		border-radius: 11px 11px 11px 2px;
-		background: #fffaf0;
-		color: #a5331f;
+		background: var(--paper);
+		color: var(--pass);
 		font-size: 12px;
 		font-weight: 700;
 		white-space: nowrap;
