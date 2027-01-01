@@ -59,7 +59,7 @@ impl Ruleset {
             Action::Pass => false,
         };
         let count = board.count();
-        if can_score && count % u32::from(self.multiple) == 0 { count } else { 0 }
+        if can_score && count.is_multiple_of(u32::from(self.multiple)) { count } else { 0 }
     }
 
     /// Rounds leftover pips down to what they score.

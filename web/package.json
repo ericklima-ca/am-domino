@@ -1,0 +1,27 @@
+{
+	"name": "am-domino-web",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
+	"scripts": {
+		"wasm": "sh scripts/wasm.sh",
+		"dev": "bun run wasm && vite dev",
+		"build": "bun run wasm && vite build",
+		"preview": "vite preview",
+		"check": "svelte-kit sync && svelte-check --fail-on-warnings",
+		"test": "bun test"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.3",
+		"@sveltejs/kit": "^3.7.1",
+		"@sveltejs/ts-content-mapper": "^0.2.2",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
+		"@types/bun": "^1.5.0",
+		"svelte": "^5.64.0",
+		"svelte-check": "^4.8.2",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.6"
+	}
+}

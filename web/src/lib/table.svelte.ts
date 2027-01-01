@@ -1,0 +1,144 @@
+import { Game, type Reason, type State, type Step } from './engine.ts';
+
+/** Seat 0 is the person; play goes round to the right. */
+export const SEATS = ['Você', 'Direita', 'Parceiro', 'Esquerda'] as const;
+export const TEAMS = ['Nós', 'Eles'] as const;
+
+export interface Scored {
+	id: number;
+	team: number;
+	points: number;
+	reason: Reason;
+}
+
+const SAVED = 'am-domino.match';
+
+/** Pauses in milliseconds. */
+const THINK = [800, 1700] as const;
+const READ_SCORE = 700;
+const READ_LAST_TILE = 1400;
+const SHOW_SCORE = 2800;
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** The match on screen: paces the bots, and turns taps into plays. */
+export class Table {
+	state: State = $state.raw()!;
+	/** A tile tapped while it fits in more than one place. */
+	selected: string | null = $state(null);
+	/** Seats whose last turn was a pass. */
+	passed: boolean[] = $state([false, false, false, false]);
+	scored: Scored[] = $state([]);
+	/** The newest tile on the table, and who laid it. */
+	last: { tile: string; seat: number } | null = $state(null);
+	/** The result is shown a moment after the round ends. */
+	showResult = $state(false);
+
+	#game: Game;
+	#run = 0;
+	#ids = 0;
+
+	constructor() {
+		this.#game = load() ?? Game.start();
+		this.state = this.#game.state;
+		this.#advance();
+	}
+
+	/** Whether the person has a tile to choose. */
+	get choosing(): boolean {
+		const { status, turn, legal } = this.state;
+		return status === 'playing' && turn === 0 && legal[0] !== 'x';
+	}
+
+	/** Plays `tile`, or selects it if the person must say where. */
+	tap(tile: string): void {
+		const options = this.options(tile);
+		if (!this.choosing || options.length === 0) return;
+		if (options.length === 1) this.play(options[0]);
+		else this.selected = this.selected === tile ? null : tile;
+	}
+
+	options(tile: string): string[] {
+		return this.state.legal.filter((action) => action.startsWith(tile));
+	}
+
+	play(action: string): void {
+		if (!this.choosing) return;
+		this.#show(this.#game.play(action));
+		this.#advance();
+	}
+
+	nextRound(): void {
+		this.#game.nextRound();
+		this.#reset();
+	}
+
+	newMatch(): void {
+		this.#game = Game.start();
+		this.#reset();
+	}
+
+	#reset(): void {
+		this.showResult = false;
+		this.selected = null;
+		this.passed = [false, false, false, false];
+		this.scored = [];
+		this.last = null;
+		this.state = this.#game.state;
+		this.#save();
+		this.#advance();
+	}
+
+	/** Plays on until the person has to choose or the round is over. */
+	async #advance(): Promise<void> {
+		// A new match or round leaves any earlier run behind.
+		const run = ++this.#run;
+		while (!this.choosing) {
+			const over = this.state.status !== 'playing';
+			// Never depends on the hand: how long a bot thinks must not be a tell.
+			const think = THINK[0] + Math.random() * (THINK[1] - THINK[0]);
+			const reading = this.scored.length > 0 ? READ_SCORE : 0;
+			await wait(over ? READ_LAST_TILE : think + reading);
+			if (run !== this.#run) return;
+			if (over) {
+				this.showResult = true;
+				return;
+			}
+			this.#show(this.state.turn === 0 ? this.#game.play('x') : this.#game.botTurn());
+		}
+	}
+
+	#show(step: Step): void {
+		this.selected = null;
+		this.passed[step.seat] = step.action === 'x';
+		if (step.action !== 'x') this.last = { tile: step.action.slice(0, 2), seat: step.seat };
+		const scored = step.events.map((event) => ({ ...event, id: this.#ids++ }));
+		// The newest score replaces what was there; it fades on its own if nothing does.
+		this.scored = scored;
+		if (scored.length > 0) {
+			setTimeout(() => {
+				if (this.scored[0]?.id === scored[0].id) this.scored = [];
+			}, SHOW_SCORE);
+		}
+		this.state = this.#game.state;
+		this.#save();
+	}
+
+	#save(): void {
+		try {
+			localStorage.setItem(SAVED, this.#game.replay);
+		} catch {
+			// Private browsing or a full disk: the match just won't survive a reload.
+		}
+	}
+}
+
+function load(): Game | null {
+	try {
+		const saved = localStorage.getItem(SAVED);
+		return saved ? Game.resume(saved) : null;
+	} catch {
+		// Saved by another version, or damaged: start afresh.
+		return null;
+	}
+}

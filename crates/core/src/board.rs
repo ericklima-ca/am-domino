@@ -115,6 +115,18 @@ impl Board {
         fits.then_some(board)
     }
 
+    /// Whether joining a tile to `a` or to `b` is the same play in every way that
+    /// matters for the rest of the round, so that only one need be considered.
+    pub fn same_play(&self, a: Arm, b: Arm) -> bool {
+        let role = |arm: Arm| {
+            let end = self.end(arm);
+            // Covering a main arm also retires the opening double's count.
+            let covers = end.is_none() && !self.main_arms_covered();
+            (self.open_suit(arm), end.map_or(0, End::count), covers)
+        };
+        role(a) == role(b)
+    }
+
     fn main_arms_covered(&self) -> bool {
         self.ends[0].is_some() && self.ends[1].is_some()
     }

@@ -1,8 +1,8 @@
 //! Random matches, checked against a scorer written independently of the engine.
 
 use am_domino_core::{
-    Action, Arm, Match, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat, Status, Team, Tile,
-    TileSet, Turn,
+    Action, Arm, Board, Match, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat, Status, Team,
+    Tile, TileSet, Turn,
 };
 
 const MATCHES: u64 = 2_000;
@@ -184,6 +184,44 @@ fn exactly_the_listed_actions_are_accepted() {
             }
         });
     }
+}
+
+#[test]
+fn arms_called_the_same_play_lead_to_the_same_choices() {
+    // What can follow: the count now, and every count each next tile can make.
+    let outlook = |board: &Board| {
+        let mut next: Vec<_> = TileSet::FULL
+            .difference(board.played())
+            .iter()
+            .flat_map(|t| Arm::ALL.map(|arm| (t, Action::Play(t, arm))))
+            .filter_map(|(t, action)| Some((t, board.after(action)?)))
+            .map(|(t, after)| (t, after.count(), after.fitting().iter().collect::<Vec<_>>()))
+            .collect();
+        next.sort();
+        next.dedup();
+        (board.count(), next)
+    };
+    let (mut same, mut different) = (0, 0);
+    for seed in 0..40 {
+        random_match(Ruleset::AMAZONAS, seed, |game| {
+            let board = game.round().board();
+            for (i, a) in Arm::ALL.into_iter().enumerate() {
+                for b in Arm::ALL.into_iter().skip(i + 1) {
+                    for tile in TileSet::FULL.difference(board.played()).iter() {
+                        let after = [a, b].map(|arm| board.after(Action::Play(tile, arm)));
+                        let [Some(x), Some(y)] = after else { continue };
+                        if board.same_play(a, b) {
+                            same += 1;
+                            assert_eq!(outlook(&x), outlook(&y), "{game}{tile:?} {a:?} {b:?}");
+                        } else {
+                            different += u32::from(outlook(&x) != outlook(&y));
+                        }
+                    }
+                }
+            }
+        });
+    }
+    assert!(same > 0 && different > 0);
 }
 
 #[test]
