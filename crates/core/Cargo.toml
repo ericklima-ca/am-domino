@@ -1,0 +1,11 @@
+[package]
+name = "am-domino-core"
+description = "Rules engine for Amazonian (four-ended) partnership dominoes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

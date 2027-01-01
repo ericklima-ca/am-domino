@@ -1,0 +1,16 @@
+[package]
+name = "am-domino-arena"
+description = "Reproducible tournaments between computer players"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+am-domino-core.workspace = true
+am-domino-ai.workspace = true
+clap = { version = "4", features = ["derive"] }
