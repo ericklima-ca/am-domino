@@ -19,9 +19,9 @@
 		<h1>Dominó Amazonense</h1>
 		<div class="score"><Score {table} /></div>
 		<div class="menu"><button aria-label="Nova partida" onclick={() => (asking = true)}>Nova</button></div>
-		<div class="left"><Player {table} seat={3} /></div>
+		<div class="left"><Player {table} seat={1} /></div>
 		<div class="partner"><Player {table} seat={2} /></div>
-		<div class="right"><Player {table} seat={1} /></div>
+		<div class="right"><Player {table} seat={3} /></div>
 		<div class="table">
 			<Board {table} />
 		</div>
@@ -50,6 +50,8 @@
 
 <style>
 	main {
+		/* The table's far edge, where the names of those sitting behind it go. */
+		--rim: 22px;
 		--hand-height: clamp(70px, 12dvh, 104px);
 		display: grid;
 		gap: 8px;
@@ -81,9 +83,17 @@
 	.right {
 		grid-area: right;
 	}
+	.left,
+	.partner,
+	.right {
+		z-index: 1;
+		margin-bottom: calc(-8px - var(--rim));
+	}
 	.table {
 		grid-area: table;
 		position: relative;
+		border: 6px solid var(--wood);
+		border-top-width: var(--rim);
 		border-radius: 18px;
 		background: var(--table);
 	}
@@ -114,13 +124,18 @@
 			--hand-height: clamp(66px, 17dvh, 124px);
 			--side: clamp(92px, 13vw, 170px);
 			grid-template:
-				'score table partner' auto
+				'score table partner' 1fr
 				'left table right' 1fr
 				'menu hand hand' auto / var(--side) 1fr var(--side);
 		}
 		.left,
+		.partner,
 		.right {
-			align-self: center;
+			min-height: 0;
+			margin: 0;
+		}
+		.table {
+			border-top-width: 6px;
 		}
 		.menu {
 			align-self: end;
@@ -128,6 +143,32 @@
 		.hand {
 			/* Centred under the table rather than in the space it has. */
 			padding-right: calc(var(--side) + 8px);
+		}
+	}
+	@media (orientation: landscape) and (min-height: 600px) {
+		main {
+			--side: clamp(120px, 15vw, 210px);
+			grid-template:
+				'score partner menu' auto
+				'left table right' 1fr
+				'hand hand hand' auto / var(--side) 1fr var(--side);
+		}
+		.partner {
+			margin-bottom: calc(-8px - var(--rim));
+		}
+		.left,
+		.right {
+			align-self: center;
+			height: min(100%, 320px);
+		}
+		.table {
+			border-top-width: var(--rim);
+		}
+		.menu {
+			align-self: start;
+		}
+		.hand {
+			padding-right: 0;
 		}
 	}
 </style>

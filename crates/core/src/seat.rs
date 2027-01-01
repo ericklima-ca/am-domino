@@ -1,4 +1,5 @@
-/// A place at the table. Play goes from each seat to its [`next`](Seat::next).
+/// A place at the table. Play goes from each seat to its [`next`](Seat::next),
+/// clockwise: the seat on its left.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Seat(u8);
 

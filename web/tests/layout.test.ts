@@ -8,14 +8,16 @@ beforeAll(async () => {
 	initSync({ module: await Bun.file(wasm).arrayBuffer() });
 });
 
-/** Table sizes from a small phone to a desktop, both ways round. */
+/** The table's inner size on screens from a small phone to a desktop, both ways round. */
 const TABLES = [
-	[304, 330],
-	[374, 560],
-	[440, 230],
-	[600, 260],
-	[768, 700],
-	[1500, 800],
+	[276, 269],
+	[346, 335],
+	[346, 493],
+	[324, 174],
+	[565, 244],
+	[724, 638],
+	[836, 281],
+	[1440, 722],
 	[500, 500]
 ];
 

@@ -14,7 +14,7 @@
 			if (end.winner === null) return 'Jogo fechado e empatado: ninguém pontua';
 			return `Jogo fechado: ${end.winner === 0 ? 'vocês tinham' : 'eles tinham'} menos pontos na mão`;
 		}
-		const who = ['Você', 'O jogador da direita', 'Seu parceiro', 'O jogador da esquerda'][end.seat];
+		const who = ['Você', 'A jogadora da esquerda', 'Seu parceiro', 'O jogador da direita'][end.seat];
 		return `${who} bateu${end.double ? ' de carroça' : ''}`;
 	});
 	const title = $derived(

@@ -1,7 +1,7 @@
 import { Game, type Reason, type State, type Step } from './engine.ts';
 
-/** Seat 0 is the person; play goes round to the right. */
-export const SEATS = ['Você', 'Direita', 'Parceiro', 'Esquerda'] as const;
+/** Seat 0 is the person; play goes clockwise, so to their left. */
+export const SEATS = ['Você', 'Esquerda', 'Parceiro', 'Direita'] as const;
 export const TEAMS = ['Nós', 'Eles'] as const;
 
 export interface Scored {
