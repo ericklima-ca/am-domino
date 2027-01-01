@@ -13,6 +13,8 @@ export interface State {
 	handSizes: number[];
 	opening: string | null;
 	arms: Halves[][];
+	/** The arm of each of those tiles, in the order they were played. */
+	order: number[];
 	open: (number | null)[];
 	count: number;
 	legal: string[];
