@@ -16,7 +16,7 @@ variants can change them without touching the engine.
 - **After someone goes out:** that player opens, with any double they like.
   Without a double, the opponents score **20** and the turn passes to the next
   player, who is bound by the same rule.
-- **After a blocked round:** whoever holds the 6-6 opens with it. *(assumed)*
+- **After a blocked round:** whoever holds the 6-6 opens with it.
 
 ## Layout
 
@@ -30,15 +30,19 @@ variants can change them without touching the engine.
 - After each tile, add up the exposed ends. If the sum is a positive multiple of
   **five**, the partnership that played scores that sum.
 - A double at an end counts **both halves**.
-- The **opening double is the exception: it counts one half**, and only until
-  both main arms are covered. *(interpretation to confirm)*
+- The **opening tile never scores**, not even 5-5.
+- From the next tile on, the opening double counts both halves too, until both
+  main arms are covered. After that it adds nothing and only offers its two side
+  arms.
 - A side arm with no tiles counts nothing.
 
 | Tiles played | Ends | Sum | Scores |
 |---|---|---|---|
-| 5-5 | 5 | 5 | 5 |
-| 6-6 | 6 | 6 | – |
-| 6-6, 6-4 | 6 + 4 | 10 | 10 |
+| 5-5 | opening | | – |
+| 5-5, 5-3 | 10 + 3 | 13 | – |
+| 5-5, 5-3, 5-2 | 3 + 2 | 5 | 5 |
+| 6-6 | opening | | – |
+| 6-6, 6-3 | 12 + 3 | 15 | 15 |
 | 6-6, 6-3, 6-2 | 3 + 2 | 5 | 5 |
 | 6-6, 6-4, 6-2, 4-4 on the 4 | 8 + 2 | 10 | 10 |
 
@@ -64,5 +68,5 @@ variants can change them without touching the engine.
 
 - The first partnership to **200** wins, but the score is checked only **when a
   round ends**.
-- If both are past 200, the higher score wins. *(assumed)*
-- If they are level, another round is played. *(assumed)*
+- If both are past 200, the higher score wins.
+- If they are level, another round is played.

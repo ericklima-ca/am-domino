@@ -1,8 +1,7 @@
 //! One scenario per rule in `RULES.md`, on small hand-made deals.
 
 use am_domino_core::{
-    Action, Arm, Opening, OpeningDouble, Phase, Reason, Round, RoundEnd, Ruleset, ScoreEvent, Seat,
-    Team, TileSet,
+    Action, Arm, Opening, Phase, Reason, Round, RoundEnd, Ruleset, ScoreEvent, Seat, Team, TileSet,
 };
 
 const RULES: Ruleset = Ruleset::AMAZONAS;
@@ -77,42 +76,39 @@ fn side_arms_open_once_both_main_arms_are_covered() {
 }
 
 #[test]
-fn the_opening_double_counts_as_the_ruleset_says_until_covered() {
-    // Counts after 6-6, then 6-3 on one side, then 6-2 on the other.
-    for (opening_double, counts) in [
-        (OpeningDouble::Single, [6, 9, 5]),
-        (OpeningDouble::Both, [12, 15, 5]),
-        (OpeningDouble::Nothing, [0, 3, 5]),
-    ] {
-        let mut round = round(["66 00", "63 11", "62 22", "44 41"]);
-        for (action, count) in ["66", "63l", "62r"].into_iter().zip(counts) {
-            play(&mut round, &RULES, action);
-            assert_eq!(round.board().count(opening_double), count, "{opening_double:?} {action}");
-        }
-    }
+fn the_opening_tile_never_scores_but_counts_both_halves_for_the_next() {
+    // 5-5 scores nothing, 5-3 makes 13, 5-2 covers the double: 3 + 2.
+    let mut fives = round(["55 00", "53 11", "52 22", "44 41"]);
+    assert_eq!(play(&mut fives, &RULES, "55"), []);
+    assert_eq!(play(&mut fives, &RULES, "53l"), []);
+    assert_eq!(fives.board().count(), 13);
+    assert_eq!(play(&mut fives, &RULES, "52r"), [(US, 5, Reason::Ends)]);
+
+    // 6-6 scores nothing, 6-3 makes 15, then the double stops counting for good.
+    let mut sixes = round(["66 00", "63 11", "64 22", "61 41"]);
+    assert_eq!(play(&mut sixes, &RULES, "66"), []);
+    assert_eq!(play(&mut sixes, &RULES, "63l"), [(THEM, 15, Reason::Ends)]);
+    assert_eq!(play(&mut sixes, &RULES, "64r"), []);
+    assert_eq!(sixes.board().count(), 3 + 4);
+    play(&mut sixes, &RULES, "61u");
+    assert_eq!(sixes.board().count(), 3 + 4 + 1);
 }
 
 #[test]
-fn opening_with_the_double_five_scores_as_the_ruleset_says() {
-    for (opening_double, scored) in [
-        (OpeningDouble::Single, vec![(US, 5, Reason::Ends)]),
-        (OpeningDouble::Both, vec![(US, 10, Reason::Ends)]),
-        (OpeningDouble::Nothing, vec![]),
-    ] {
-        let rules = Ruleset { opening_double, ..RULES };
-        let mut round = round(["55 00", "53 11", "52 22", "44 41"]);
-        assert_eq!(play(&mut round, &rules, "55"), scored);
-    }
+fn a_ruleset_may_let_the_opening_tile_score() {
+    let rules = Ruleset { opening_scores: true, ..RULES };
+    let mut round = round(["55 00", "53 11", "52 22", "44 41"]);
+    assert_eq!(play(&mut round, &rules, "55"), [(US, 10, Reason::Ends)]);
 }
 
 #[test]
 fn other_doubles_count_both_halves_and_uncovered_sides_count_nothing() {
     let mut round = round(["66 44 00", "64 11", "62 22", "61 33"]);
     play(&mut round, &RULES, "66 64l 62r 61u");
-    assert_eq!(round.board().count(RULES.opening_double), 4 + 2 + 1);
+    assert_eq!(round.board().count(), 4 + 2 + 1);
     // 4-4 on the left: 8 + 2 + 1.
     play(&mut round, &RULES, "44l");
-    assert_eq!(round.board().count(RULES.opening_double), 11);
+    assert_eq!(round.board().count(), 11);
 }
 
 #[test]
@@ -131,17 +127,21 @@ fn passing_is_only_legal_when_nothing_fits() {
 
 #[test]
 fn each_pass_gives_20_to_the_other_side() {
-    // One pass: seat 1 passes, seat 2 plays. 3 + 6 = 9 doesn't score.
+    // One pass: seat 1 passes, seat 2 plays. 12 + 3 = 15 also scores.
     let mut one = round(["66 00", "11 21", "63 22", "62 41"]);
     assert_eq!(play(&mut one, &RULES, "66 x"), []);
     assert_eq!(one.pending_passes(), 1);
-    assert_eq!(play(&mut one, &RULES, "63l"), [(US, 20, Reason::Pass)]);
+    let scored = play(&mut one, &RULES, "63l");
+    assert_eq!(scored, [(US, 20, Reason::Pass), (US, 15, Reason::Ends)]);
     assert_eq!(one.pending_passes(), 0);
 
     // Two passes, one by each side, cancel out.
     let mut two = round(["66 00", "11 21", "22 42", "63 41"]);
     let scored = play(&mut two, &RULES, "66 x x 63l");
-    assert_eq!(scored, [(US, 20, Reason::Pass), (THEM, 20, Reason::Pass)]);
+    assert_eq!(
+        scored,
+        [(US, 20, Reason::Pass), (THEM, 20, Reason::Pass), (THEM, 15, Reason::Ends)]
+    );
 }
 
 #[test]
@@ -150,7 +150,8 @@ fn a_galo_gives_50_in_place_of_the_passes_and_play_returns_to_its_author() {
     assert_eq!(play(&mut round, &RULES, "66 x x x"), [(US, 50, Reason::Galo)]);
     assert_eq!(round.points(), [50, 0]);
     assert_eq!(round.turn(), Seat::ALL[0]);
-    assert_eq!(play(&mut round, &RULES, "63l"), [], "the passes aren't paid again");
+    let scored = play(&mut round, &RULES, "63l");
+    assert_eq!(scored, [(US, 15, Reason::Ends)], "the passes aren't paid again");
 }
 
 #[test]

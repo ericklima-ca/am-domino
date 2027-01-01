@@ -255,8 +255,9 @@ impl Round {
         self.hands[self.turn.index()].remove(tile);
 
         let team = self.turn.team();
-        let count = self.board.count(rules.opening_double);
-        if count % u32::from(rules.multiple) == 0 {
+        let count = self.board.count();
+        let can_score = rules.opening_scores || !matches!(action, Action::Open(_));
+        if can_score && count % u32::from(rules.multiple) == 0 {
             events.add(team, count, Reason::Ends);
         }
         if self.hand(self.turn).is_empty() {

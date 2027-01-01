@@ -1,8 +1,8 @@
 //! Random matches, checked against a scorer written independently of the engine.
 
 use am_domino_core::{
-    Action, Arm, Match, OpeningDouble, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat, Status,
-    Team, Tile, TileSet, Turn,
+    Action, Arm, Match, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat, Status, Team, Tile,
+    TileSet, Turn,
 };
 
 const MATCHES: u64 = 2_000;
@@ -33,7 +33,7 @@ fn random_match(rules: Ruleset, seed: u64, mut each: impl FnMut(&Match)) -> Matc
 
 /// Scores a round from its deal and its turns, keeping the whole layout as
 /// lists of halves. Deliberately naive, and shares no logic with the engine.
-fn naive_points(mut hands: [Vec<(u8, u8)>; 4], turns: &[Turn], both: bool) -> [u32; 2] {
+fn naive_points(mut hands: [Vec<(u8, u8)>; 4], turns: &[Turn], opening_scores: bool) -> [u32; 2] {
     let halves = |t: Tile| (t.hi(), t.lo());
     let mut points = [0u32; 2];
     let mut opening = None;
@@ -81,9 +81,10 @@ fn naive_points(mut hands: [Vec<(u8, u8)>; 4], turns: &[Turn], both: bool) -> [u
             }
         }
         if arms[0].is_empty() || arms[1].is_empty() {
-            count += u32::from(opening.unwrap()) * if both { 2 } else { 1 };
+            count += u32::from(opening.unwrap()) * 2;
         }
-        if count % 5 == 0 {
+        let is_opening = arms.iter().all(Vec::is_empty);
+        if count % 5 == 0 && (opening_scores || !is_opening) {
             points[team] += count;
         }
 
@@ -108,9 +109,8 @@ fn naive_points(mut hands: [Vec<(u8, u8)>; 4], turns: &[Turn], both: bool) -> [u
 fn random_matches_obey_the_rules_and_the_naive_scorer_agrees() {
     let (mut rounds, mut blocked, mut galos, mut passed_target) = (0u32, 0, 0, 0);
     for seed in 0..MATCHES {
-        let both = seed % 2 == 0;
-        let opening_double = if both { OpeningDouble::Both } else { OpeningDouble::Single };
-        let rules = Ruleset { opening_double, ..Ruleset::AMAZONAS };
+        let opening_scores = seed % 2 == 0;
+        let rules = Ruleset { opening_scores, ..Ruleset::AMAZONAS };
         let mut deal = [TileSet::EMPTY; 4];
         let mut before = [0; 2];
         let mut total = [0; 2];
@@ -141,7 +141,7 @@ fn random_matches_obey_the_rules_and_the_naive_scorer_agrees() {
             if let Phase::Finished(end) = round.phase() {
                 rounds += 1;
                 let hands = deal.map(|h| h.iter().map(|t| (t.hi(), t.lo())).collect());
-                let points = naive_points(hands, turns, both);
+                let points = naive_points(hands, turns, opening_scores);
                 assert_eq!(round.points(), points, "{game}");
                 total = [total[0] + points[0], total[1] + points[1]];
                 assert_eq!(game.scores(), total);

@@ -1,19 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-/// What the opening double adds to the count while one of its main sides is
-/// still uncovered. Every other double at an end always counts both halves.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum OpeningDouble {
-    /// Both halves: opening 5-5 scores 10.
-    Both,
-    /// One half: opening 5-5 scores 5.
-    Single,
-    /// Nothing: opening 5-5 doesn't score.
-    Nothing,
-}
-
-/// The numbers that vary between tables and regions.
+/// What varies between tables and regions.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Ruleset {
     /// Score that ends the match, checked when a round finishes.
@@ -31,8 +19,8 @@ pub struct Ruleset {
     pub double_out: u16,
     /// A deal giving any hand this many doubles is reshuffled.
     pub reshuffle: u16,
-    /// How the opening double counts.
-    pub opening_double: OpeningDouble,
+    /// Whether the opening tile itself can score, as 5-5 would.
+    pub opening_scores: bool,
 }
 
 impl Ruleset {
@@ -45,7 +33,7 @@ impl Ruleset {
         no_double: 20,
         double_out: 20,
         reshuffle: 5,
-        opening_double: OpeningDouble::Single,
+        opening_scores: false,
     };
 
     /// Checks that a match under these rules can be dealt and scored.
@@ -90,14 +78,10 @@ impl std::error::Error for RulesetError {}
 
 impl fmt::Display for Ruleset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let opening = match self.opening_double {
-            OpeningDouble::Both => "both",
-            OpeningDouble::Single => "single",
-            OpeningDouble::Nothing => "nothing",
-        };
+        let opening = if self.opening_scores { "yes" } else { "no" };
         write!(
             f,
-            "target={} multiple={} pass={} galo={} no-double={} double-out={} reshuffle={} opening-double={opening}",
+            "target={} multiple={} pass={} galo={} no-double={} double-out={} reshuffle={} opening-scores={opening}",
             self.target,
             self.multiple,
             self.pass,
@@ -129,10 +113,9 @@ impl FromStr for Ruleset {
             no_double: number(field("no-double")?)?,
             double_out: number(field("double-out")?)?,
             reshuffle: number(field("reshuffle")?)?,
-            opening_double: match field("opening-double")? {
-                "both" => OpeningDouble::Both,
-                "single" => OpeningDouble::Single,
-                "nothing" => OpeningDouble::Nothing,
+            opening_scores: match field("opening-scores")? {
+                "yes" => true,
+                "no" => false,
                 _ => return Err(RulesetError::Syntax),
             },
         };

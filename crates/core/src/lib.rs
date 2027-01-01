@@ -27,7 +27,7 @@ pub use rng::Rng;
 pub use round::{
     Action, IllegalAction, Opening, Phase, Reason, Round, RoundEnd, ScoreEvent, ScoreEvents,
 };
-pub use rules::{OpeningDouble, Ruleset, RulesetError};
+pub use rules::{Ruleset, RulesetError};
 pub use seat::{Seat, Team};
 pub use tile::{Tile, TileSet};
 pub use view::PlayerView;

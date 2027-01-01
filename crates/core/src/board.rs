@@ -1,4 +1,4 @@
-use crate::{OpeningDouble, Tile, TileSet};
+use crate::{Tile, TileSet};
 
 /// One of the four directions growing out of the opening double.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -86,15 +86,12 @@ impl Board {
         self.open_suit(arm).is_some_and(|suit| tile.other(suit).is_some())
     }
 
-    /// Sum of the exposed ends.
-    pub fn count(&self, opening_double: OpeningDouble) -> u32 {
+    /// Sum of the exposed ends. The opening double counts both halves until both
+    /// main arms are covered, and nothing after that.
+    pub fn count(&self) -> u32 {
         let arms: u32 = self.ends.iter().flatten().map(|end| end.count()).sum();
         let opening = match self.opening {
-            Some(tile) if !self.main_arms_covered() => match opening_double {
-                OpeningDouble::Both => tile.pips(),
-                OpeningDouble::Single => tile.pips() / 2,
-                OpeningDouble::Nothing => 0,
-            },
+            Some(tile) if !self.main_arms_covered() => tile.pips(),
             _ => 0,
         };
         arms + opening
