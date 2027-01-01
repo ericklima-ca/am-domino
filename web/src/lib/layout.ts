@@ -117,6 +117,8 @@ export function layout(
 		double: arm < 2,
 		boxes: []
 	}));
+	/** The ways on from each tip, which only change for the arm just played on. */
+	const choices = tips.map(ways);
 	const laid: Laid[][] = [[], [], [], []];
 	let covered: Box = { left: -0.5, top: -1, right: 0.5, bottom: 1 };
 	let step = 0;
@@ -135,7 +137,7 @@ export function layout(
 		for (const arm of [0, 1, 2, 3].filter((arm) => open[arm]).sort((a, b) => far(a) - far(b))) {
 			let best = Infinity;
 			let box = taken;
-			for (const way of ways(tips[arm])) {
+			for (const way of choices[arm]) {
 				const room = join(taken, framedBox(last(way), arm));
 				const needs = stepFor(room, step);
 				if (needs < best) [best, box, plan[arm]] = [needs, room, way];
@@ -164,6 +166,7 @@ export function layout(
 		const tile = settle(arm, arms[arm][laid[arm].length]);
 		laid[arm].push(tile);
 		tips[arm] = tile.tip;
+		choices[arm] = ways(tile.tip);
 		covered = join(covered, framedBox(last(tile), arm));
 		plan = look();
 	}

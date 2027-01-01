@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { initSync, Game } from '../src/lib/wasm/am_domino_wasm.js';
 import type { State } from '../src/lib/engine.ts';
-import { layout, type Halves, type Placed } from '../src/lib/layout.ts';
+import { layout, type Halves, type Layout, type Placed } from '../src/lib/layout.ts';
 
 beforeAll(async () => {
 	const wasm = new URL('../src/lib/wasm/am_domino_wasm_bg.wasm', import.meta.url);
@@ -21,6 +21,9 @@ const TABLES = [
 	[1440, 706],
 	[500, 500]
 ];
+
+/** Milliseconds the longer tests may take, on a slow machine. */
+const SLOW = 30_000;
 
 /** Edges of a tile in units, whichever way it lies. */
 function edges({ x, y, angle }: Placed, unit: number) {
@@ -61,11 +64,16 @@ function check(arms: Halves[][], order: number[], width: number, height: number)
 		const tiles = [table.opening, ...table.arms.flat()];
 		expect(tiles.length).toBe(1 + order.length);
 		const boxes = [...tiles, ...shown].map((tile) => edges(tile, table.unit));
-		for (const [i, box] of boxes.entries()) {
-			expect(Math.max(-box.left, box.right) * table.unit).toBeLessThanOrEqual(width / 2 + 0.01);
-			expect(Math.max(-box.top, box.bottom) * table.unit).toBeLessThanOrEqual(height / 2 + 0.01);
-			for (const other of boxes.slice(i + 1)) expect(overlap(box, other)).toBe(false);
-		}
+		// One assertion for them all: millions of them take longer than the layouts.
+		const outside = boxes.filter(
+			(box) =>
+				Math.max(-box.left, box.right) * table.unit > width / 2 + 0.01 ||
+				Math.max(-box.top, box.bottom) * table.unit > height / 2 + 0.01
+		);
+		const overlapping = boxes.filter((box, i) =>
+			boxes.slice(i + 1).some((other) => overlap(box, other))
+		);
+		expect({ outside, overlapping }).toEqual({ outside: [], overlapping: [] });
 	}
 	const { opening, arms: laid, unit } = layout(arms, order, width, height);
 	for (const [i, arm] of laid.entries()) {
@@ -99,11 +107,8 @@ function relative(opening: Placed, unit: number, { x, y, angle }: Placed) {
 }
 
 /** Every tile's place: what must never change. */
-function shape(arms: Halves[][], order: number[], [width, height]: number[]) {
-	const { unit, opening, arms: laid } = layout(arms, order, width, height);
-	return laid.map((arm) =>
-		arm.map((tile) => relative(opening, unit, tile))
-	);
+function shape({ unit, opening, arms }: Layout) {
+	return arms.map((arm) => arm.map((tile) => relative(opening, unit, tile)));
 }
 
 test('tiles of real matches never overlap, leave the table or come apart', () => {
@@ -135,7 +140,7 @@ test('tiles of real matches never overlap, leave the table or come apart', () =>
 			`${size.join('x')}: half-tile when a round ends, smallest ${sorted[0]} px, usual ${sorted[sorted.length >> 1]} px`
 		);
 	}
-});
+}, SLOW);
 
 test('a tile stays where it was laid, which is where it was shown', () => {
 	for (let seed = 100n; seed < 120n; seed++) {
@@ -144,16 +149,17 @@ test('a tile stays where it was laid, which is where it was shown', () => {
 			const { status, arms, order, turn: seat, legal }: State = JSON.parse(game.state());
 			if (status === 'roundOver' || status === 'matchOver') {
 				for (const size of TABLES) {
-					const all = shape(arms, order, size);
+					const all = shape(layout(arms, order, size[0], size[1]));
 					const count = [0, 0, 0, 0];
 					for (const [n, arm] of order.entries()) {
 						const before = count.map((length, i) => arms[i].slice(0, length));
-						expect(shape(before, order.slice(0, n), size)).toEqual(
-							all.map((tiles, i) => tiles.slice(0, count[i]))
-						);
 						const next = arms.map((tiles, i) => (i === arm ? tiles[count[i]] : null));
-						const { unit, opening, next: shown } = layout(before, order.slice(0, n), size[0], size[1], next);
-						expect(relative(opening, unit, shown[arm]!)).toEqual(all[arm][count[arm]]);
+						const table = layout(before, order.slice(0, n), size[0], size[1], next);
+						const stays = all.map((tiles, i) => tiles.slice(0, count[i]));
+						const shown = relative(table.opening, table.unit, table.next[arm]!);
+						expect(JSON.stringify([shape(table), shown])).toBe(
+							JSON.stringify([stays, all[arm][count[arm]]])
+						);
 						count[arm]++;
 					}
 				}
@@ -163,7 +169,7 @@ test('a tile stays where it was laid, which is where it was shown', () => {
 			else game.botTurn();
 		}
 	}
-});
+}, SLOW);
 
 test('an arm keeps straight while the table has room', () => {
 	// Reported from a phone: this used to turn on top of the 3-3, half the table empty.
