@@ -7,6 +7,7 @@ variants can change them without touching the engine.
 ## Table
 
 - Four players in two partnerships (*duplas*), partners facing each other.
+- Play goes clockwise: after you, the player on your left.
 - A double-six set, seven tiles each. No tiles are left over.
 - A deal that gives anyone **five or more doubles** (*carroças*) is reshuffled.
 
