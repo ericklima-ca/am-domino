@@ -191,3 +191,22 @@ fn search_depends_only_on_what_it_sees() {
     }
     assert!(choices > 5);
 }
+
+/// Two moments of a match reported as odd, where the bots thought too little to
+/// tell good luck from a good move. The code of the match is cut short at each.
+#[test]
+fn mistakes_from_a_real_match_are_not_made_again() {
+    let first = "66 60l 30l 65r 62u 50r 53l 52l 00r 61d";
+    let whole = "66 60l 30l 65r 62u 50r 53l 52l 00r 61d 51d 54d 44d 43d 22l 10r 42l 63d 40l 41r 20l 32l 21u 11u 33l";
+    let second = "66 60l 63r 62u 22u 32r 40l 42u 21r 11r 10r 64l 30r 41u 33r";
+    for (played, better, why) in [
+        (first.to_owned(), "21d", "the 5-1 cost about ten points"),
+        // Only the 6-5 and the 5-1 would fit afterwards, so nearly everybody passes.
+        (format!("{whole}\n{second}"), "31r", "shutting the table beats fifteen points now"),
+    ] {
+        let code = format!("am-domino 1\nrules {RULES}\nseed 3267795996790827459\n{played}\n");
+        let game: Match = code.parse().unwrap();
+        let mut bot = BotKind::Search.build(game.seed());
+        assert_eq!(bot.choose(&game.view(game.round().turn())), action(better), "{why}");
+    }
+}
