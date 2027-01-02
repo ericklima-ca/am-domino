@@ -17,6 +17,10 @@ am-domino-core = { path = "crates/core" }
 unsafe_code = "forbid"
 missing_docs = "warn"
 
+# The bots play thousands of rounds in the tests.
+[profile.test]
+opt-level = 2
+
 [profile.release]
 lto = true
 codegen-units = 1

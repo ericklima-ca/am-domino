@@ -2,11 +2,23 @@
 //!
 //! A [`Bot`] decides from a [`PlayerView`] alone, so it can't see other hands.
 //! Bots are deterministic: the same seed and the same views give the same play.
+//!
+//! [`Search`], the strongest, reads the table in three steps. It counts every way
+//! the hidden tiles may be dealt, given who passed on what. It weighs each deal
+//! by how likely players with those hands were to play as they did ([`Habits`]).
+//! Then it plays out rounds from the likely deals to compare its moves.
 
+mod belief;
+mod deals;
 mod greedy;
+mod habits;
 mod heuristic;
 mod knowledge;
+mod public;
 mod random;
+mod search;
+#[cfg(test)]
+mod tests;
 
 use std::fmt;
 use std::str::FromStr;
@@ -14,9 +26,11 @@ use std::str::FromStr;
 use am_domino_core::{Action, PlayerView};
 
 pub use greedy::Greedy;
+pub use habits::Habits;
 pub use heuristic::{Heuristic, Weights};
 pub use knowledge::Knowledge;
 pub use random::Random;
+pub use search::{Search, Settings};
 
 /// A computer player.
 pub trait Bot {
@@ -33,11 +47,14 @@ pub enum BotKind {
     Greedy,
     /// [`Heuristic`]
     Heuristic,
+    /// [`Search`]
+    Search,
 }
 
 impl BotKind {
     /// Every kind, weakest first.
-    pub const ALL: [BotKind; 3] = [BotKind::Random, BotKind::Greedy, BotKind::Heuristic];
+    pub const ALL: [BotKind; 4] =
+        [BotKind::Random, BotKind::Greedy, BotKind::Heuristic, BotKind::Search];
 
     /// The name used on the command line.
     pub const fn name(self) -> &'static str {
@@ -45,6 +62,7 @@ impl BotKind {
             BotKind::Random => "random",
             BotKind::Greedy => "greedy",
             BotKind::Heuristic => "heuristic",
+            BotKind::Search => "search",
         }
     }
 
@@ -54,6 +72,7 @@ impl BotKind {
             BotKind::Random => Box::new(Random::new(seed)),
             BotKind::Greedy => Box::new(Greedy::new(seed)),
             BotKind::Heuristic => Box::new(Heuristic::default()),
+            BotKind::Search => Box::new(Search::new(Settings::default(), seed)),
         }
     }
 }

@@ -1,6 +1,6 @@
 //! The bots, and what they deduce from public play.
 
-use am_domino_ai::{Bot, BotKind, Greedy, Heuristic, Knowledge, Weights};
+use am_domino_ai::{Bot, BotKind, Greedy, Heuristic, Knowledge, Search, Settings, Weights};
 use am_domino_core::{
     Action, Match, Opening, Phase, PlayerView, Round, Ruleset, Seat, Status, TileSet, Turn,
 };
@@ -127,13 +127,15 @@ fn greedy_takes_the_most_points_on_offer() {
 }
 
 #[test]
-fn heuristic_makes_the_next_opponent_pass_when_nobody_scores() {
+fn good_bots_make_the_next_opponent_pass_when_nobody_scores() {
     // Seat 1 has shown no sixes. Joining 6-1 to the one leaves only sixes open.
     let hands = ["66 61 21 55", "55 44 40", "63 22 20", "31 33 30"];
     let position = position(hands, "66 x 63l 31l");
     let view = view(&position, ME);
     assert!(view.legal_actions().count() > 2);
-    assert_eq!(Heuristic::default().choose(&view), action("61l"));
+    for kind in [BotKind::Heuristic, BotKind::Search] {
+        assert_eq!(kind.build(1).choose(&view), action("61l"), "{kind:?}");
+    }
 }
 
 #[test]
@@ -169,5 +171,23 @@ fn bots_are_found_by_name() {
         assert_eq!(kind.name().parse(), Ok(kind));
     }
     let error = "galo".parse::<BotKind>().unwrap_err().to_string();
-    assert_eq!(error, "no bot is called \"galo\"; choose from random, greedy, heuristic");
+    assert_eq!(error, "no bot is called \"galo\"; choose from random, greedy, heuristic, search");
+}
+
+#[test]
+fn search_depends_only_on_what_it_sees() {
+    // So a match picked up again goes on just as it would have.
+    let mut game = Match::new(RULES, 5).unwrap();
+    let settings = Settings { playouts: 60, deals: 60, ..Settings::default() };
+    let mut one = Search::new(settings, 9);
+    let mut choices = 0;
+    while game.status() == Status::Playing {
+        let view = game.view(game.round().turn());
+        let choice = one.choose(&view);
+        assert!(view.legal_actions().any(|legal| legal == choice));
+        assert_eq!(Search::new(settings, 9).choose(&view), choice);
+        choices += usize::from(view.legal_actions().count() > 1);
+        game.apply(choice).unwrap();
+    }
+    assert!(choices > 5);
 }

@@ -64,12 +64,9 @@ export class Game {
 		return JSON.parse(this.#engine.state());
 	}
 
+	/** Plays `action` for whoever's turn it is. */
 	play(action: string): Step {
 		return JSON.parse(this.#engine.play(action));
-	}
-
-	botTurn(): Step {
-		return JSON.parse(this.#engine.botTurn());
 	}
 
 	nextRound(): void {

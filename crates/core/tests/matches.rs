@@ -349,3 +349,38 @@ fn a_seed_always_means_the_same_deal() {
     ];
     assert_eq!(deal, expected);
 }
+
+#[test]
+fn what_a_tile_covers_leaves_the_count() {
+    for seed in 0..200 {
+        random_match(Ruleset::AMAZONAS, seed, |game| {
+            let board = game.round().board();
+            for tile in TileSet::FULL.difference(board.played()).iter() {
+                for arm in Arm::ALL {
+                    if let Some(after) = board.after(Action::Play(tile, arm)) {
+                        let added = after.end(arm).unwrap().count();
+                        assert_eq!(after.count(), board.count() - board.covered_by(arm) + added);
+                    }
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn imagining_the_real_hands_gives_the_real_round_from_here() {
+    for seed in 0..200 {
+        random_match(Ruleset::AMAZONAS, seed, |game| {
+            let (real, rules) = (game.round(), game.rules());
+            let mut imagined =
+                game.view(real.turn()).imagine(Seat::ALL.map(|seat| real.hand(seat)));
+            assert_eq!(imagined.points(), [0, 0]);
+            assert!(imagined.legal_actions().eq(real.legal_actions()));
+            if let Some(action) = real.legal_actions().last() {
+                let mut real = *real;
+                assert_eq!(imagined.apply(rules, action), real.apply(rules, action));
+                assert_eq!((imagined.phase(), imagined.turn()), (real.phase(), real.turn()));
+            }
+        });
+    }
+}

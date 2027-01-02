@@ -33,5 +33,5 @@ bun test        # after a build, since it uses the engine
 Compare the computer players with:
 
 ```
-cargo run --release -p am-domino-arena -- random greedy heuristic
+cargo run --release -p am-domino-arena -- greedy heuristic search --pairs 300
 ```

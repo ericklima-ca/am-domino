@@ -1,5 +1,5 @@
 use crate::round::legal_actions;
-use crate::{Action, Board, Phase, Ruleset, Seat, TileSet, Turn};
+use crate::{Action, Board, Phase, Round, Ruleset, Seat, TileSet, Turn};
 
 /// Everything one player may know: their own hand and what happened in public.
 ///
@@ -35,6 +35,12 @@ impl PlayerView<'_> {
             .then(|| legal_actions(self.hand, self.board, self.phase))
             .into_iter()
             .flatten()
+    }
+
+    /// The round as it would stand if these were everybody's hands, with no points
+    /// scored yet. For thinking ahead; `hands` should agree with the view.
+    pub const fn imagine(&self, hands: [TileSet; 4]) -> Round {
+        Round::resume(hands, self.board, self.turn, self.phase, self.pending_passes)
     }
 
     /// Tiles neither in this player's hand nor on the table.

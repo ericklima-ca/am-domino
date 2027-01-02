@@ -97,6 +97,21 @@ impl Board {
         arms + opening
     }
 
+    /// How much of the count goes once a tile is joined to `arm`, before that
+    /// tile adds its own.
+    pub fn covered_by(&self, arm: Arm) -> u32 {
+        match (self.end(arm), self.opening) {
+            (Some(end), _) => end.count(),
+            // The second main arm also retires the opening double.
+            (None, Some(tile))
+                if arm.is_main() && (self.ends[0].is_some() || self.ends[1].is_some()) =>
+            {
+                tile.pips()
+            }
+            _ => 0,
+        }
+    }
+
     /// The layout after `action`, or `None` if the tile can't go there. Checks
     /// only the layout, not whether anyone holds the tile or has to play it.
     pub fn after(&self, action: Action) -> Option<Board> {

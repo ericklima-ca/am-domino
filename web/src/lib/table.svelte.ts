@@ -1,4 +1,5 @@
 import { Game, type Reason, type State, type Step } from './engine.ts';
+import { think } from './thinker.ts';
 
 /** Seat 0 is the person; play goes clockwise, so to their left. */
 export const SEATS = ['Você', 'Esquerda', 'Parceiro', 'Direita'] as const;
@@ -13,8 +14,8 @@ export interface Scored {
 
 const SAVED = 'am-domino.match';
 
-/** Pauses in milliseconds. */
-const THINK = [800, 1700] as const;
+/** Pauses in milliseconds. A bot usually knows long before its pause is over. */
+const PAUSE = [800, 1700] as const;
 const READ_SCORE = 700;
 const READ_LAST_TILE = 1400;
 const SHOW_SCORE = 2800;
@@ -97,16 +98,20 @@ export class Table {
 		const run = ++this.#run;
 		while (!this.choosing) {
 			const over = this.state.status !== 'playing';
-			// Never depends on the hand: how long a bot thinks must not be a tell.
-			const think = THINK[0] + Math.random() * (THINK[1] - THINK[0]);
+			// Never depends on the hand: how long a bot takes must not be a tell.
+			const pause = PAUSE[0] + Math.random() * (PAUSE[1] - PAUSE[0]);
 			const reading = this.scored.length > 0 ? READ_SCORE : 0;
-			await wait(over ? READ_LAST_TILE : think + reading);
+			const bot = !over && this.state.turn !== 0;
+			const [action] = await Promise.all([
+				bot ? think(this.#game.replay) : 'x',
+				wait(over ? READ_LAST_TILE : pause + reading)
+			]);
 			if (run !== this.#run) return;
 			if (over) {
 				this.showResult = true;
 				return;
 			}
-			this.#show(this.state.turn === 0 ? this.#game.play('x') : this.#game.botTurn());
+			this.#show(this.#game.play(action));
 		}
 	}
 

@@ -4,7 +4,7 @@
 //! and actions use the replay notation (`63`, `63l`, `x`). Other players' tiles
 //! never leave this crate before the round is over.
 
-use am_domino_ai::{Bot, BotKind};
+use am_domino_ai::BotKind;
 use am_domino_core::{Action, Arm, Board, Match, Phase, Reason, RoundEnd, Ruleset, Seat, Status};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
@@ -65,27 +65,24 @@ struct Event {
 
 /// A match in progress.
 #[wasm_bindgen]
-pub struct Game {
-    game: Match,
-    bots: [Box<dyn Bot>; 4],
-}
+pub struct Game(Match);
 
 #[wasm_bindgen]
 impl Game {
     /// Starts a match.
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u64) -> Result<Game, JsError> {
-        Ok(Self::with(Match::new(Ruleset::AMAZONAS, seed)?))
+        Ok(Game(Match::new(Ruleset::AMAZONAS, seed)?))
     }
 
     /// Picks up a match saved with [`replay`](Self::replay).
     pub fn resume(replay: &str) -> Result<Game, JsError> {
-        Ok(Self::with(replay.parse()?))
+        Ok(Game(replay.parse()?))
     }
 
     /// The match so far, as text.
     pub fn replay(&self) -> String {
-        self.game.to_string()
+        self.0.to_string()
     }
 
     /// What the page may show, as JSON.
@@ -93,42 +90,35 @@ impl Game {
         json(&self.snapshot())
     }
 
-    /// Plays the person's turn; returns the step as JSON.
+    /// Plays `action` for whoever's turn it is; returns the step as JSON.
     pub fn play(&mut self, action: &str) -> Result<String, JsError> {
         let action = action.parse().map_err(|()| JsError::new("malformed action"))?;
-        if self.game.round().turn() != HUMAN {
-            return Err(JsError::new("it isn't the person's turn"));
-        }
         Ok(json(&self.step(action)?))
     }
 
-    /// Lets the bot whose turn it is play; returns the step as JSON.
-    #[wasm_bindgen(js_name = botTurn)]
-    pub fn bot_turn(&mut self) -> Result<String, JsError> {
-        let seat = self.game.round().turn();
-        if seat == HUMAN || self.game.status() != Status::Playing {
-            return Err(JsError::new("it isn't a bot's turn"));
+    /// What the bot called `name` would do in the place of whoever's turn it is.
+    /// Changes nothing, and always gives the same answer for the same match.
+    #[wasm_bindgen(js_name = botAction)]
+    pub fn bot_action(&self, name: &str) -> Result<String, JsError> {
+        if self.0.status() != Status::Playing {
+            return Err(JsError::new("the round is over"));
         }
-        let action = self.bots[seat.index()].choose(&self.game.view(seat));
-        Ok(json(&self.step(action)?))
+        let view = self.0.view(self.0.round().turn());
+        let mut bot = name.parse::<BotKind>()?.build(self.0.seed());
+        Ok(bot.choose(&view).to_string())
     }
 
     /// Deals the next round.
     #[wasm_bindgen(js_name = nextRound)]
     pub fn next_round(&mut self) -> Result<(), JsError> {
-        self.game.next_round().map_err(|_| JsError::new("the round isn't over"))
+        self.0.next_round().map_err(|_| JsError::new("the round isn't over"))
     }
 }
 
 impl Game {
-    fn with(game: Match) -> Game {
-        let seed = game.seed();
-        Game { game, bots: Seat::ALL.map(|_| BotKind::Heuristic.build(seed)) }
-    }
-
     fn step(&mut self, action: Action) -> Result<Step, am_domino_core::IllegalAction> {
-        let seat = self.game.round().turn().index();
-        let events = self.game.apply(action)?;
+        let seat = self.0.round().turn().index();
+        let events = self.0.apply(action)?;
         let events = events.iter().map(|event| Event {
             team: event.team.index(),
             points: event.points,
@@ -138,9 +128,9 @@ impl Game {
     }
 
     fn snapshot(&self) -> State {
-        let round = self.game.round();
-        let view = self.game.view(HUMAN);
-        let (status, winner) = match self.game.status() {
+        let round = self.0.round();
+        let view = self.0.view(HUMAN);
+        let (status, winner) = match self.0.status() {
             Status::Playing => ("playing", None),
             Status::RoundOver => ("roundOver", None),
             Status::MatchOver(team) => ("matchOver", Some(team.index())),
@@ -159,7 +149,7 @@ impl Game {
         State {
             status,
             winner,
-            round: self.game.rounds().len(),
+            round: self.0.rounds().len(),
             turn: view.turn.index(),
             scores: view.scores,
             round_points: round.points(),
@@ -235,7 +225,7 @@ mod tests {
     /// Plays whole matches the way the page does, checking every state shown.
     fn matches(seeds: std::ops::Range<u64>, mut check: impl FnMut(&Game, &State)) {
         for seed in seeds {
-            let mut game = Game::with(Match::new(Ruleset::AMAZONAS, seed).unwrap());
+            let mut game = Game(Match::new(Ruleset::AMAZONAS, seed).unwrap());
             loop {
                 let state = game.snapshot();
                 check(&game, &state);
@@ -244,7 +234,10 @@ mod tests {
                         let choice = state.legal[seed as usize % state.legal.len()].parse();
                         game.step(choice.unwrap()).unwrap();
                     }
-                    "playing" => drop(game.bot_turn()),
+                    "playing" => {
+                        let choice = game.bot_action("heuristic").unwrap();
+                        game.step(choice.parse().unwrap()).unwrap();
+                    }
                     "roundOver" => drop(game.next_round()),
                     _ => break,
                 }
@@ -264,8 +257,8 @@ mod tests {
             }
             // Nothing else in the JSON may tell two deals apart: every tile named
             // is in the person's hand, on the table, or an action of theirs.
-            let board = game.game.round().board();
-            let hidden = game.game.view(HUMAN).unseen();
+            let board = game.0.round().board();
+            let hidden = game.0.view(HUMAN).unseen();
             let shown: Vec<Tile> = state
                 .arms
                 .iter()
@@ -296,9 +289,9 @@ mod tests {
 
     #[test]
     fn equal_choices_are_offered_once() {
-        let game = Game::with("am-domino 1\nrules target=200 multiple=5 pass=20 galo=50 no-double=20 double-out=20 reshuffle=5 opening-scores=no\nseed 42\n66".parse().unwrap());
-        let board = game.game.round().board();
-        let all = game.game.round().legal_actions().collect::<Vec<_>>();
+        let game = Game("am-domino 1\nrules target=200 multiple=5 pass=20 galo=50 no-double=20 double-out=20 reshuffle=5 opening-scores=no\nseed 42\n66".parse().unwrap());
+        let board = game.0.round().board();
+        let all = game.0.round().legal_actions().collect::<Vec<_>>();
         let kept = distinct(board, all.iter().copied());
         assert_eq!(kept.len() * 2, all.len(), "left and right are the same on a bare double");
         assert!(kept.iter().all(|action| action.ends_with('l')));
@@ -307,7 +300,7 @@ mod tests {
     #[test]
     fn a_saved_match_resumes_where_it_was() {
         matches(0..20, |game, state| {
-            let resumed = Game::with(game.replay().parse().unwrap());
+            let resumed = Game(game.replay().parse().unwrap());
             assert_eq!(json(&resumed.snapshot()), json(state));
         });
     }

@@ -13,7 +13,7 @@ use clap::Parser;
 #[derive(Parser)]
 #[command(version)]
 struct Args {
-    /// Bots to compare: random, greedy, heuristic
+    /// Bots to compare: random, greedy, heuristic, search
     #[arg(required = true, num_args = 2..)]
     bots: Vec<BotKind>,
     /// Pairs of matches for each comparison
