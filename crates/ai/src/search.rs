@@ -8,7 +8,8 @@ use crate::public::Public;
 /// How [`Search`] thinks.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Settings {
-    /// Rounds played out in its head for each decision.
+    /// Rounds played out in its head for each decision. With too few, luck alone
+    /// can hide the best move.
     pub playouts: u32,
     /// Most deals of the hidden tiles it weighs.
     pub deals: u32,
@@ -21,7 +22,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { playouts: 1000, deals: 1000, habits: Habits::default(), instinct: 200.0 }
+        Settings { playouts: 2000, deals: 1000, habits: Habits::default(), instinct: 200.0 }
     }
 }
 
