@@ -1,15 +1,10 @@
-import { Game, type Reason, type State, type Step } from './engine.ts';
+import { Game, type Scoring, type State, type Step } from './engine.ts';
+import { keep } from './past.ts';
+import { settings } from './settings.svelte.ts';
 import { think } from './thinker.ts';
 
-/** Seat 0 is the person; play goes clockwise, so to their left. */
-export const SEATS = ['Você', 'Esquerda', 'Parceiro', 'Direita'] as const;
-export const TEAMS = ['Nós', 'Eles'] as const;
-
-export interface Scored {
+export interface Scored extends Scoring {
 	id: number;
-	team: number;
-	points: number;
-	reason: Reason;
 }
 
 const SAVED = 'am-domino.match';
@@ -40,7 +35,7 @@ export class Table {
 	#ids = 0;
 
 	constructor() {
-		this.#game = load() ?? Game.start();
+		this.#game = load() ?? Game.start(settings.goal);
 		this.state = this.#game.state;
 		// From the deal on, so that reloading never changes the hand.
 		this.#save();
@@ -76,9 +71,26 @@ export class Table {
 		this.#reset();
 	}
 
+	/** Starts afresh, keeping what was played of this match for the history. */
 	newMatch(): void {
-		this.#game = Game.start();
+		const { history, state, replay } = this.#game;
+		if (history[0].plays.length > 0) keep({ ended: Date.now(), scores: state.scores, replay });
+		this.#game = Game.start(settings.goal);
 		this.#reset();
+	}
+
+	/** The match so far, in the engine's notation. */
+	get replay(): string {
+		return this.#game.replay;
+	}
+
+	/** Holds the bots, so that nothing is played unseen. */
+	pause(): void {
+		this.#run++;
+	}
+
+	resume(): void {
+		this.#advance();
 	}
 
 	#reset(): void {

@@ -1,18 +1,8 @@
 <script lang="ts">
-	import type { Reason } from './engine.ts';
-	import { TEAMS, type Table } from './table.svelte.ts';
+	import type { Table } from './table.svelte.ts';
+	import { REASONS, TEAMS } from './words.ts';
 
 	let { table }: { table: Table } = $props();
-
-	const REASONS: Record<Reason, string> = {
-		ends: 'pontas',
-		pass: 'passe',
-		galo: 'galo!',
-		noDouble: 'saída sem carroça',
-		out: 'batida',
-		doubleOut: 'batida de carroça',
-		blocked: 'jogo fechado'
-	};
 </script>
 
 <div class="scored" aria-live="polite">

@@ -21,7 +21,7 @@ mod tile;
 mod view;
 
 pub use board::{Arm, Board, End};
-pub use game::{Match, Status, Turn};
+pub use game::{InvalidHands, Match, Status, Turn};
 pub use notation::ReplayError;
 pub use rng::Rng;
 pub use round::{

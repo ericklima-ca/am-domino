@@ -1,8 +1,8 @@
 //! Random matches, checked against a scorer written independently of the engine.
 
 use am_domino_core::{
-    Action, Arm, Board, Match, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat, Status, Team,
-    Tile, TileSet, Turn,
+    Action, Arm, Board, InvalidHands, Match, Phase, ReplayError, Rng, RoundEnd, Ruleset, Seat,
+    Status, Team, Tile, TileSet, Turn,
 };
 
 const MATCHES: u64 = 2_000;
@@ -319,6 +319,60 @@ fn replays_round_trip() {
     assert_eq!(game.to_string().parse(), Ok(game));
 }
 
+/// What somebody would write down at a real table: who held what, and the plays.
+#[test]
+fn rounds_with_real_tiles_can_be_recorded() {
+    for seed in 0..100 {
+        let game = random_match(Ruleset::AMAZONAS, seed, |_| {});
+        let text = game.to_string();
+        assert!(!text.contains("hands"), "the seed says it all");
+
+        // The same match, had the tiles come from hands and not from the seed.
+        let mut lines = text.lines();
+        let mut written: Vec<String> = lines.by_ref().take(2).map(str::to_owned).collect();
+        lines.next();
+        written.push(format!("seed {}", seed + 1000));
+        for (actions, hands) in lines.zip(game.deals()) {
+            let hands = hands.map(|h| h.iter().map(|t| t.to_string()).collect::<Vec<_>>());
+            written.push(format!("hands {}", hands.map(|h| h.join(" ")).join(" / ")));
+            written.push(actions.to_owned());
+        }
+        let written = written.join("\n") + "\n";
+        let recorded: Match = written.parse().unwrap();
+        assert_eq!(recorded.rounds(), game.rounds());
+        assert_eq!(recorded.deals(), game.deals());
+        assert_eq!(recorded.scores(), game.scores());
+        assert_eq!(recorded.status(), game.status());
+        assert_eq!(recorded.to_string(), written);
+    }
+}
+
+#[test]
+fn impossible_hands_are_refused() {
+    let hands =
+        "66 65 64 63 62 61 60 / 55 54 53 52 51 50 44 / 43 42 41 40 33 32 31 / 30 22 21 20 11 10 00";
+    let record = |hands: &str, actions: &str| {
+        format!("am-domino 1\nrules {}\nseed 0\nhands {hands}\n{actions}", Ruleset::AMAZONAS)
+            .parse::<Match>()
+    };
+    let refused = Err(ReplayError::Hands { line: 4 });
+    let game = record(hands, "66 55").unwrap_err();
+    assert_eq!(game, ReplayError::Action { line: 5, column: 2 }, "the 5-5 doesn't fit the 6-6");
+    assert_eq!(record(hands, "66").unwrap().round().turn(), Seat::ALL[1]);
+    assert_eq!(record(&hands.replace("00", "66"), ""), refused, "a tile twice");
+    assert_eq!(record(&hands.replace(" 00", ""), ""), refused, "a tile short");
+    assert_eq!(record(&hands.replace("60 / 55", "60 55 /"), ""), refused, "eight and six");
+    assert_eq!(record(&hands.replace("00", "07"), ""), refused, "no such tile");
+    assert_eq!(record(&hands.replacen(" /", "", 1), ""), refused, "three hands");
+    let doubles =
+        "66 55 44 33 22 61 60 / 65 54 53 52 51 50 64 / 43 42 41 40 63 32 31 / 30 62 21 20 11 10 00";
+    assert_eq!(record(doubles, ""), refused, "five doubles are reshuffled");
+
+    let mut begun = record(hands, "66").unwrap();
+    let deal = begun.deals()[0];
+    assert_eq!(begun.set_hands(deal), Err(InvalidHands), "the round has begun");
+}
+
 #[test]
 fn broken_replays_are_refused() {
     let text = random_match(Ruleset::AMAZONAS, 1, |_| {}).to_string();
@@ -383,4 +437,15 @@ fn imagining_the_real_hands_gives_the_real_round_from_here() {
             }
         });
     }
+}
+
+#[test]
+fn the_examples_in_the_documentation_are_valid() {
+    let text = include_str!("../../../NOTATION.md");
+    let examples = text.split("```\n").filter(|block| block.starts_with("am-domino 1"));
+    let matches: Vec<Match> = examples.map(|example| example.parse().unwrap()).collect();
+    let [seeded, recorded] = matches.as_slice() else { panic!("two examples") };
+    assert_eq!(seeded.scores(), [40, 100]);
+    assert_eq!(recorded.deals()[0], seeded.deals()[0]);
+    assert_eq!(recorded.rounds()[0], seeded.rounds()[0][..5]);
 }

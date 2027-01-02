@@ -1,5 +1,5 @@
 //! Text form of a match: a version, the rules, the seed, then one line of
-//! actions per round. Deals aren't stored because the seed reproduces them.
+//! actions per round. `NOTATION.md` describes it for people.
 //!
 //! ```text
 //! am-domino 1
@@ -9,14 +9,17 @@
 //! ```
 //!
 //! An opening is a bare tile, a play adds the arm (`l`, `r`, `u`, `d`), and a
-//! pass is `x`.
+//! pass is `x`. The seed reproduces the deals. Hands that didn't come from it,
+//! as at a real table, stand on a line of their own before the round's actions:
+//! `hands`, then seven tiles for each seat in turn, with `/` between seats.
 
 use std::fmt;
 use std::str::FromStr;
 
-use crate::{Action, Arm, Match, RulesetError, Status};
+use crate::{Action, Arm, Match, RulesetError, Status, TileSet};
 
 const HEADER: &str = "am-domino 1";
+const HANDS: &str = "hands ";
 
 impl fmt::Display for Action {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -58,6 +61,11 @@ pub enum ReplayError {
     Rules(RulesetError),
     /// The seed line is missing or malformed.
     Seed,
+    /// A `hands` line is malformed, or holds hands that can't be dealt.
+    Hands {
+        /// The line.
+        line: usize,
+    },
     /// An action is malformed, or illegal in its position.
     Action {
         /// The line.
@@ -78,6 +86,7 @@ impl fmt::Display for ReplayError {
             Self::Version => f.write_str("not a version 1 replay"),
             Self::Rules(error) => write!(f, "rules: {error}"),
             Self::Seed => f.write_str("missing or malformed seed"),
+            Self::Hands { line } => write!(f, "line {line}: these hands can't be dealt"),
             Self::Action { line, column } => {
                 write!(f, "line {line}: action {column} is malformed or illegal")
             }
@@ -91,7 +100,13 @@ impl std::error::Error for ReplayError {}
 impl fmt::Display for Match {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(f, "{HEADER}\nrules {}\nseed {}", self.rules(), self.seed())?;
-        for turns in self.rounds() {
+        for (index, (turns, hands)) in self.rounds().iter().zip(self.deals()).enumerate() {
+            if *hands != Match::shuffled(self.rules(), self.seed(), index) {
+                let tiles = |hand: &TileSet| {
+                    hand.iter().map(|tile| tile.to_string()).collect::<Vec<_>>().join(" ")
+                };
+                writeln!(f, "{HANDS}{}", hands.each_ref().map(tiles).join(" / "))?;
+            }
             for (i, turn) in turns.iter().enumerate() {
                 write!(f, "{}{}", if i == 0 { "" } else { " " }, turn.action)?;
             }
@@ -121,10 +136,20 @@ impl FromStr for Match {
             .and_then(|line| line.strip_prefix("seed ")?.parse().ok())
             .ok_or(ReplayError::Seed)?;
         let mut game = Match::new(rules, seed).map_err(ReplayError::Rules)?;
+        // Whether the round at hand still waits for its line of actions.
+        let mut dealt = true;
         for (i, text) in lines.enumerate() {
             let line = i + 4;
-            if i > 0 {
+            if !dealt {
                 game.next_round().map_err(|_: Status| ReplayError::Round { line })?;
+            }
+            dealt = false;
+            if let Some(text) = text.strip_prefix(HANDS) {
+                hands(text)
+                    .and_then(|hands| game.set_hands(hands).ok())
+                    .ok_or(ReplayError::Hands { line })?;
+                dealt = true;
+                continue;
             }
             for (j, word) in text.split_whitespace().enumerate() {
                 word.parse()
@@ -135,4 +160,9 @@ impl FromStr for Match {
         }
         Ok(game)
     }
+}
+
+fn hands(text: &str) -> Option<[TileSet; 4]> {
+    let hand = |tiles: &str| tiles.split_whitespace().map(|tile| tile.parse().ok()).collect();
+    text.split('/').map(hand).collect::<Option<Vec<TileSet>>>()?.try_into().ok()
 }

@@ -2,15 +2,22 @@
 	import Board from '#lib/Board.svelte';
 	import { Game } from '#lib/engine.ts';
 	import Hand from '#lib/Hand.svelte';
-	import Modal from '#lib/Modal.svelte';
+	import History from '#lib/History.svelte';
 	import Player from '#lib/Player.svelte';
 	import Result from '#lib/Result.svelte';
 	import Score from '#lib/Score.svelte';
+	import Settings from '#lib/Settings.svelte';
 	import { Table } from '#lib/table.svelte.ts';
 	import { theme } from '#lib/theme.svelte.ts';
 
 	const ready = Game.load().then(() => new Table());
-	let asking = $state(false);
+	let open: 'history' | 'settings' | null = $state(null);
+
+	function show(table: Table, screen: typeof open) {
+		open = screen;
+		if (screen) table.pause();
+		else table.resume();
+	}
 
 	$effect.pre(() => {
 		const root = document.documentElement;
@@ -28,21 +35,16 @@
 		<h1>Dominó Amazonense</h1>
 		<div class="score"><Score {table} /></div>
 		<div class="menu">
-			<button aria-label="Nova partida" onclick={() => (asking = true)}>Nova</button>
-			<button
-				class="theme"
-				aria-label="Modo escuro"
-				aria-pressed={theme.dark}
-				title={theme.dark ? 'Desligar o modo escuro' : 'Ligar o modo escuro'}
-				onclick={() => theme.toggle()}
-			>
+			<button aria-label="Jogadas" title="Jogadas" onclick={() => show(table, 'history')}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					{#if theme.dark}
-						<circle cx="12" cy="12" r="4.5" />
-						<path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
-					{:else}
-						<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
-					{/if}
+					<path d="M3.5 4v4.5H8M3.9 8.5A9 9 0 1 1 3 12M12 7.5V12l3.2 2" />
+				</svg>
+			</button>
+			<button aria-label="Ajustes" title="Ajustes" onclick={() => show(table, 'settings')}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M3 7h9M18 7h3M3 17h3M12 17h9" />
+					<circle cx="15" cy="7" r="3" />
+					<circle cx="9" cy="17" r="3" />
 				</svg>
 			</button>
 		</div>
@@ -54,22 +56,12 @@
 		</div>
 		<div class="hand"><Hand {table} /></div>
 	</main>
-	{#if table.showResult}
-		<Result {table} />
-	{:else if asking}
-		<Modal title="Começar outra partida?" onclose={() => (asking = false)}>
-			<p>A partida atual será perdida.</p>
-			<div class="actions">
-				<button onclick={() => (asking = false)}>Continuar jogando</button>
-				<button
-					class="main"
-					onclick={() => {
-						asking = false;
-						table.newMatch();
-					}}>Nova partida</button
-				>
-			</div>
-		</Modal>
+	{#if open === 'history'}
+		<History {table} onclose={() => show(table, null)} />
+	{:else if open === 'settings'}
+		<Settings {table} onclose={() => show(table, null)} />
+	{:else if table.showResult}
+		<Result {table} onhistory={() => show(table, 'history')} />
 	{/if}
 {:catch}
 	<p class="status">Não foi possível abrir o jogo. Atualize a página ou o navegador.</p>
@@ -136,16 +128,11 @@
 		border: 0;
 		border-radius: 12px;
 		background: var(--raised);
-		font-size: 14px;
 		cursor: pointer;
 	}
-	.menu .theme {
-		flex: 0 0 44px;
-		padding: 0;
-	}
-	.theme svg {
+	.menu svg {
 		display: block;
-		width: 20px;
+		width: 22px;
 		margin: auto;
 		fill: none;
 		stroke: currentColor;

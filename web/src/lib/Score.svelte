@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { TEAMS, type Table } from './table.svelte.ts';
+	import type { Table } from './table.svelte.ts';
+	import { TEAMS } from './words.ts';
 
 	let { table }: { table: Table } = $props();
-
-	const TARGET = 200;
 </script>
 
 <section class="score" aria-label="Placar">
@@ -11,7 +10,7 @@
 		<div class={['team', { ours: i === 0 }]}>
 			<span class="name">{team}</span>
 			<strong>{table.state.scores[i]}</strong>
-			<span class="bar"><span style:width="{Math.min(100, (100 * table.state.scores[i]) / TARGET)}%"></span></span>
+			<span class="bar"><span style:width="{Math.min(100, (100 * table.state.scores[i]) / table.state.target)}%"></span></span>
 		</div>
 	{/each}
 </section>
