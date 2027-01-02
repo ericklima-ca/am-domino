@@ -3,10 +3,17 @@
 
 	let {
 		title,
+		tall = false,
 		onclose,
 		children
-	}: { title: string; /** Without it, Escape does nothing. */ onclose?: () => void; children: Snippet } =
-		$props();
+	}: {
+		title: string;
+		/** As high as the screen allows, for content that scrolls by itself. */
+		tall?: boolean;
+		/** Without it, Escape does nothing. */
+		onclose?: () => void;
+		children: Snippet;
+	} = $props();
 
 	function open(dialog: HTMLDialogElement) {
 		dialog.showModal();
@@ -18,7 +25,7 @@
 	}
 </script>
 
-<dialog aria-label={title} {oncancel} {@attach open}>
+<dialog class={{ tall }} aria-label={title} {oncancel} {@attach open}>
 	<!-- Focus starts here, so that a tall dialog opens at its top. -->
 	<h2 tabindex="-1" autofocus>{title}</h2>
 	{@render children()}
@@ -36,6 +43,12 @@
 		color: var(--ink);
 		box-shadow: 0 12px 50px #0009;
 		animation: rise 0.25s ease-out;
+	}
+	.tall[open] {
+		display: flex;
+		flex-direction: column;
+		height: calc(100dvh - 16px);
+		overflow: hidden;
 	}
 	@media (orientation: landscape) and (max-height: 480px) {
 		dialog {

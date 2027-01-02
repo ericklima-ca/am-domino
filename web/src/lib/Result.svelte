@@ -1,22 +1,13 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
 	import Tile from './Tile.svelte';
-	import { SEATS, TEAMS, type Table } from './table.svelte.ts';
+	import type { Table } from './table.svelte.ts';
+	import { ending, SEATS, TEAMS } from './words.ts';
 
-	let { table }: { table: Table } = $props();
+	let { table, onhistory }: { table: Table; onhistory: () => void } = $props();
 
 	const game = $derived(table.state);
 	const over = $derived(game.status === 'matchOver');
-	const ending = $derived.by(() => {
-		const end = game.end;
-		if (!end) return '';
-		if (end.kind === 'blocked') {
-			if (end.winner === null) return 'Jogo fechado e empatado: ninguém pontua';
-			return `Jogo fechado: ${end.winner === 0 ? 'vocês tinham' : 'eles tinham'} menos pontos na mão`;
-		}
-		const who = ['Você', 'A jogadora da esquerda', 'Seu parceiro', 'O jogador da direita'][end.seat];
-		return `${who} bateu${end.double ? ' de carroça' : ''}`;
-	});
 	const title = $derived(
 		over ? (game.winner === 0 ? 'Vocês venceram!' : 'Eles venceram') : `Fim da rodada ${game.round}`
 	);
@@ -26,11 +17,11 @@
 </script>
 
 <Modal {title}>
-	<p class="ending">{ending}</p>
+	<p class="ending">{game.end && ending(game.end)}</p>
 	<div class="details">
 	<table>
 		<thead>
-			<tr><td></td><th>Nesta rodada</th><th>Placar</th></tr>
+			<tr><td></td><th>Nesta rodada</th><th>Placar até {game.target}</th></tr>
 		</thead>
 		<tbody>
 			{#each TEAMS as team, i (team)}
@@ -61,6 +52,7 @@
 	</ul>
 	</div>
 	<div class="actions">
+		<button onclick={onhistory}>Ver jogadas</button>
 		{#if over}
 			<button class="main" onclick={() => table.newMatch()}>Nova partida</button>
 		{:else}

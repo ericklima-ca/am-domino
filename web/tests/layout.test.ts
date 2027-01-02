@@ -114,7 +114,7 @@ function shape({ unit, opening, arms }: Layout) {
 test('tiles of real matches never overlap, leave the table or come apart', () => {
 	const units: number[][] = TABLES.map(() => []);
 	for (let seed = 0n; seed < 60n; seed++) {
-		const game = new Game(seed);
+		const game = new Game(seed, 200);
 		for (let turn = 0; ; turn++) {
 			const state: State = JSON.parse(game.state());
 			if (state.status === 'matchOver') break;
@@ -144,7 +144,7 @@ test('tiles of real matches never overlap, leave the table or come apart', () =>
 
 test('a tile stays where it was laid, which is where it was shown', () => {
 	for (let seed = 100n; seed < 120n; seed++) {
-		const game = new Game(seed);
+		const game = new Game(seed, 200);
 		for (let turn = 0; ; turn++) {
 			const { status, arms, order, turn: seat, legal }: State = JSON.parse(game.state());
 			if (status === 'roundOver' || status === 'matchOver') {

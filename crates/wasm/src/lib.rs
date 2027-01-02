@@ -5,7 +5,10 @@
 //! never leave this crate before the round is over.
 
 use am_domino_ai::BotKind;
-use am_domino_core::{Action, Arm, Board, Match, Phase, Reason, RoundEnd, Ruleset, Seat, Status};
+use am_domino_core::{
+    Action, Arm, Board, Match, Phase, Reason, RoundEnd, Ruleset, ScoreEvent, ScoreEvents, Seat,
+    Status, Tile, TileSet,
+};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -17,6 +20,8 @@ pub const HUMAN: Seat = Seat::ALL[0];
 #[serde(rename_all = "camelCase")]
 struct State {
     status: &'static str,
+    /// Score that wins the match.
+    target: u16,
     /// Winning team, once the match is over.
     winner: Option<usize>,
     /// Number of the round, from 1.
@@ -63,16 +68,41 @@ struct Event {
     reason: &'static str,
 }
 
+/// A round as the people at the table saw it.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct Played {
+    plays: Vec<Play>,
+    /// Match score after the last of them.
+    scores: [u32; 2],
+    /// The hands it began with, only once the round is over.
+    hands: Option<[Vec<String>; 4]>,
+    end: Option<End>,
+}
+
+#[derive(Serialize, Debug)]
+struct Play {
+    seat: usize,
+    /// The half that was joined, then the exposed one; nothing for a pass.
+    tile: Option<[u8; 2]>,
+    /// The tile it was joined to, if another end showed the same number.
+    on: Option<String>,
+    /// Whether nothing else could be played. Only told once the round is over,
+    /// because it says what the player didn't hold.
+    forced: bool,
+    events: Vec<Event>,
+}
+
 /// A match in progress.
 #[wasm_bindgen]
 pub struct Game(Match);
 
 #[wasm_bindgen]
 impl Game {
-    /// Starts a match.
+    /// Starts a match won at `target` points.
     #[wasm_bindgen(constructor)]
-    pub fn new(seed: u64) -> Result<Game, JsError> {
-        Ok(Game(Match::new(Ruleset::AMAZONAS, seed)?))
+    pub fn new(seed: u64, target: u16) -> Result<Game, JsError> {
+        Ok(Game(Match::new(Ruleset { target, ..Ruleset::AMAZONAS }, seed)?))
     }
 
     /// Picks up a match saved with [`replay`](Self::replay).
@@ -88,6 +118,11 @@ impl Game {
     /// What the page may show, as JSON.
     pub fn state(&self) -> String {
         json(&self.snapshot())
+    }
+
+    /// Every round so far, play by play, as JSON.
+    pub fn history(&self) -> String {
+        json(&self.played())
     }
 
     /// Plays `action` for whoever's turn it is; returns the step as JSON.
@@ -118,13 +153,51 @@ impl Game {
 impl Game {
     fn step(&mut self, action: Action) -> Result<Step, am_domino_core::IllegalAction> {
         let seat = self.0.round().turn().index();
-        let events = self.0.apply(action)?;
-        let events = events.iter().map(|event| Event {
-            team: event.team.index(),
-            points: event.points,
-            reason: reason(event.reason),
-        });
-        Ok(Step { seat, action: action.to_string(), events: events.collect() })
+        let events = named(self.0.apply(action)?);
+        Ok(Step { seat, action: action.to_string(), events })
+    }
+
+    fn played(&self) -> Vec<Played> {
+        let mut game = Match::new(*self.0.rules(), self.0.seed()).expect("it began like this");
+        let mut played = Vec::new();
+        for (index, turns) in self.0.rounds().iter().enumerate() {
+            if index > 0 {
+                game.next_round().expect("every round but the last is over");
+            }
+            let hands = self.0.deals()[index];
+            game.set_hands(hands).expect("these were dealt");
+            let mut plays = Vec::new();
+            // The newest tile of each arm, if it has one.
+            let mut tips: [Option<Tile>; 4] = [None; 4];
+            for turn in turns {
+                let board = *game.round().board();
+                let forced = distinct(&board, game.round().legal_actions()).len() == 1;
+                let (tile, on) = match turn.action {
+                    Action::Open(tile) => (Some([tile.hi(), tile.lo()]), None),
+                    Action::Play(tile, arm) => {
+                        let inner = board.open_suit(arm).expect("it was played there");
+                        let outer = tile.other(inner).expect("it fitted there");
+                        let tip = tips[arm as usize];
+                        let twin = |other: &Arm| {
+                            board.open_suit(*other) == Some(inner) && tips[*other as usize] != tip
+                        };
+                        let on = Arm::ALL.iter().any(twin).then(|| tip.or(board.opening()));
+                        tips[arm as usize] = Some(tile);
+                        (Some([inner, outer]), on.flatten().map(|tile| tile.to_string()))
+                    }
+                    Action::Pass => (None, None),
+                };
+                let events = named(game.apply(turn.action).expect("it was legal"));
+                plays.push(Play { seat: turn.seat.index(), tile, on, forced, events });
+            }
+            let end = end(game.round().phase());
+            if end.is_none() {
+                plays.iter_mut().for_each(|play| play.forced = false);
+            }
+            let hands = end.is_some().then(|| hands.map(names));
+            played.push(Played { plays, scores: game.scores(), hands, end });
+        }
+        played
     }
 
     fn snapshot(&self) -> State {
@@ -135,19 +208,11 @@ impl Game {
             Status::RoundOver => ("roundOver", None),
             Status::MatchOver(team) => ("matchOver", Some(team.index())),
         };
-        let end = match view.phase {
-            Phase::Finished(RoundEnd::Out { seat, double }) => {
-                Some(End::Out { seat: seat.index(), double })
-            }
-            Phase::Finished(RoundEnd::Blocked { winner }) => {
-                Some(End::Blocked { winner: winner.map(|team| team.index()) })
-            }
-            _ => None,
-        };
+        let end = end(view.phase);
         let (arms, order) = arms(view.history.iter().map(|turn| turn.action));
-        let names = |tiles: am_domino_core::TileSet| tiles.iter().map(|t| t.to_string()).collect();
         State {
             status,
+            target: self.0.rules().target,
             winner,
             round: self.0.rounds().len(),
             turn: view.turn.index(),
@@ -164,6 +229,31 @@ impl Game {
             hands: end.is_some().then(|| Seat::ALL.map(|seat| names(round.hand(seat)))),
             end,
         }
+    }
+}
+
+fn names(tiles: TileSet) -> Vec<String> {
+    tiles.iter().map(|tile| tile.to_string()).collect()
+}
+
+fn named(events: ScoreEvents) -> Vec<Event> {
+    let name = |event: ScoreEvent| Event {
+        team: event.team.index(),
+        points: event.points,
+        reason: reason(event.reason),
+    };
+    events.iter().map(name).collect()
+}
+
+fn end(phase: Phase) -> Option<End> {
+    match phase {
+        Phase::Finished(RoundEnd::Out { seat, double }) => {
+            Some(End::Out { seat: seat.index(), double })
+        }
+        Phase::Finished(RoundEnd::Blocked { winner }) => {
+            Some(End::Blocked { winner: winner.map(|team| team.index()) })
+        }
+        _ => None,
     }
 }
 
@@ -220,7 +310,6 @@ fn json(value: &impl Serialize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use am_domino_core::Tile;
 
     /// Plays whole matches the way the page does, checking every state shown.
     fn matches(seeds: std::ops::Range<u64>, mut check: impl FnMut(&Game, &State)) {
@@ -295,6 +384,88 @@ mod tests {
         let kept = distinct(board, all.iter().copied());
         assert_eq!(kept.len() * 2, all.len(), "left and right are the same on a bare double");
         assert!(kept.iter().all(|action| action.ends_with('l')));
+    }
+
+    /// From what the history says alone, each play can only have been one thing.
+    #[test]
+    fn the_history_tells_the_match_exactly() {
+        matches(0..40, |game, state| {
+            let history = game.played();
+            assert_eq!(history.len(), state.round);
+            assert_eq!(history.last().unwrap().scores, state.scores);
+            let mut copy = Match::new(*game.0.rules(), game.0.seed()).unwrap();
+            for (index, round) in history.iter().enumerate() {
+                if index > 0 {
+                    copy.next_round().unwrap();
+                }
+                for play in &round.plays {
+                    assert_eq!(play.seat, copy.round().turn().index());
+                    let turns = copy.rounds().last().unwrap();
+                    let (arms, _) = arms(turns.iter().map(|turn| turn.action));
+                    let board = *copy.round().board();
+                    let fits = |action: &Action| match (*action, play.tile) {
+                        (Action::Pass, None) => true,
+                        (Action::Open(tile), Some([a, b])) => Tile::new(a, b) == Some(tile),
+                        (Action::Play(tile, arm), Some([inner, outer])) => {
+                            let tip = arms[arm as usize].last().map(|[a, b]| Tile::new(*a, *b));
+                            let tip = tip.unwrap_or(board.opening()).unwrap().to_string();
+                            Tile::new(inner, outer) == Some(tile)
+                                && board.open_suit(arm) == Some(inner)
+                                && play.on.as_ref().is_none_or(|on| *on == tip)
+                        }
+                        _ => false,
+                    };
+                    let options: Vec<Action> = copy.round().legal_actions().filter(fits).collect();
+                    // Empty arms of the opening double are all alike.
+                    let alike = |action: &Action| match action {
+                        Action::Play(_, arm) => arms[*arm as usize].is_empty(),
+                        _ => false,
+                    };
+                    assert!(options.len() == 1 || options.iter().all(alike), "{options:?}");
+                    let real = game.0.rounds()[index][turns.len()].action;
+                    assert!(options.contains(&real));
+                    let points = named(copy.apply(real).unwrap());
+                    assert_eq!(json(&points), json(&play.events));
+                }
+                assert_eq!(round.scores, copy.scores());
+            }
+        });
+    }
+
+    #[test]
+    fn the_history_keeps_hands_hidden_until_the_round_is_over() {
+        let mut told = 0;
+        matches(0..40, |game, state| {
+            let history = game.played();
+            let (now, before) = history.split_last().unwrap();
+            assert!(before.iter().all(|round| round.hands.is_some() && round.end.is_some()));
+            assert_eq!(now.hands.is_some(), state.status != "playing");
+            assert_eq!(now.end.is_some(), state.status != "playing");
+            if state.status == "playing" {
+                assert!(now.plays.iter().all(|play| !play.forced));
+            } else {
+                told += now.plays.iter().filter(|play| play.forced && play.tile.is_some()).count();
+            }
+        });
+        assert!(told > 0);
+    }
+
+    #[test]
+    fn the_match_goes_to_the_chosen_target() {
+        for target in [50, 200, 400] {
+            let mut game = Game::new(3, target).unwrap();
+            while game.snapshot().status != "matchOver" {
+                if game.snapshot().status == "roundOver" {
+                    assert!(game.snapshot().scores.iter().all(|score| *score < u32::from(target)));
+                    game.next_round().unwrap();
+                }
+                let action = game.bot_action("greedy").unwrap();
+                game.step(action.parse().unwrap()).unwrap();
+            }
+            let resumed = Game::resume(&game.replay()).unwrap().snapshot();
+            assert_eq!(resumed.target, target);
+            assert!(resumed.scores.iter().any(|score| *score >= u32::from(target)));
+        }
     }
 
     #[test]

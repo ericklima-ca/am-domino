@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Person, { type Mood } from './Person.svelte';
-	import { SEATS, type Table } from './table.svelte.ts';
+	import type { Table } from './table.svelte.ts';
+	import { SEATS } from './words.ts';
 
 	let { table, seat }: { table: Table; seat: number } = $props();
 

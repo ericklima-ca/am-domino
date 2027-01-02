@@ -2,7 +2,8 @@
 
 Four-ended partnership dominoes as played in Amazonas, Brazil: you and a computer
 partner against two computer opponents, in the browser and fully offline. The
-rules are in [RULES.md](RULES.md).
+rules are in [RULES.md](RULES.md), and the way to write down a match in
+[NOTATION.md](NOTATION.md).
 
 | Path | What it is |
 |---|---|
