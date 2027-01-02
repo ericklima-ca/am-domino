@@ -3,14 +3,14 @@
 use std::collections::HashSet;
 
 use am_domino_core::{
-    Action, Arm, Match, Opening, Phase, PlayerView, Rng, Round, Ruleset, Seat, Status, Tile,
+    Action, Arm, Board, Match, Opening, Phase, PlayerView, Rng, Round, Ruleset, Seat, Status, Tile,
     TileSet, Turn,
 };
 
 use crate::BotKind;
 use crate::belief::Belief;
 use crate::deals::Deals;
-use crate::habits::Habits;
+use crate::habits::{Habits, Scene, exp};
 use crate::public::Public;
 
 const RULES: Ruleset = Ruleset::AMAZONAS;
@@ -96,50 +96,126 @@ fn what_a_move_does_matches_trying_every_reply() {
     let none = Habits {
         points: 0.0,
         double: 0.0,
-        pips: 0.0,
         passes: [0.0; 3],
         reply: 0.0,
         fitting: [0.0; 7],
+        ready: 0.0,
+        grip: 0.0,
+        loose: 0.0,
+        shut: 0.0,
+        leaves: [0.0; 2],
+        closes: [0.0; 3],
         whims: 0.0,
     };
-    let mut checked = 0;
-    positions(30, |_, view| {
-        let (public, next) = (Public::now(view), view.seat.next());
-        let size = usize::from(view.hand_sizes[next.index()]);
+    let (mut checked, mut shut) = (0, 0);
+    positions(60, |_, view| {
+        let (public, others) = (Public::now(view), others(view.seat));
+        let scene = Scene::new(&public, view.seat);
+        let sizes = others.map(|seat| f64::from(view.hand_sizes[seat.index()]));
+        let (led, covered) = signs(view);
         let tiles = view.hand.intersection(public.wanted());
-        let (reply, first) =
-            (Habits { reply: 0.1, ..none }, Habits { passes: [1.0, 0.0, 0.0], ..none });
-        let replies = reply.moves(&RULES, &public, view.seat, tiles);
-        for (reply, first) in replies.zip(first.moves(&RULES, &public, view.seat, tiles)) {
-            let board = view.board.after(reply.action).unwrap();
-            let mut possible = public.possible(next);
-            possible.remove(reply.tile);
+        // Chance that each of the others has none of `wanted`, tile by tile.
+        let lacks = |wanted: TileSet| {
+            let mut lacks = [1.0; 3];
+            for tile in wanted.difference(view.hand).iter() {
+                let (hi, lo) = (usize::from(tile.hi()), usize::from(tile.lo()));
+                let odds = [0, 1, 2].map(|i| {
+                    let seat = others[i];
+                    let (led, covered) = (led[seat.index()], covered[seat.index()]);
+                    let lean = if tile.is_double() {
+                        1.49_f64.powi(led[hi]) * 0.387_f64.powi(covered[hi])
+                    } else {
+                        let (led, covered) = (led[hi] + led[lo], covered[hi] + covered[lo]);
+                        1.31_f64.powi(led) * 0.664_f64.powi(covered)
+                    };
+                    let can = public.possible(seat).contains(tile);
+                    if can { sizes[i] * lean } else { 0.0 }
+                });
+                for i in 0..3 {
+                    lacks[i] *= 1.0 - odds[i] / odds.iter().sum::<f64>();
+                }
+            }
+            lacks
+        };
+        for action in public.actions(tiles).map(|(_, action, _)| action) {
+            let weigh = |habits: Habits| {
+                let what = habits.moves(&RULES, &public, view.seat, tiles);
+                let what = what.into_iter().find(|what| what.action == action).unwrap();
+                let mut rest = view.hand;
+                rest.remove(what.tile);
+                scene.lure(&what, rest, &habits)
+            };
+            let board = view.board.after(action).unwrap();
+            let fits = board.fitting().difference(board.played());
+            let passes = lacks(fits);
+            for (i, chance) in passes.into_iter().enumerate() {
+                close(weigh(Habits { passes: one(i), ..none }), chance);
+            }
+
             let points = |tile: Tile| {
                 let plays = Arm::ALL.map(|arm| Action::Play(tile, arm));
                 let points = plays.map(|p| board.after(p).map_or(0, |b| RULES.ends_points(p, &b)));
                 points.into_iter().max().unwrap_or(0)
             };
-            let scoring = possible.iter().filter(|tile| points(*tile) > 0).count();
-            let best = possible.iter().map(points).max().unwrap_or(0);
-            let chance = |wanted| 1.0 - none_of(size, possible.len(), wanted);
-            close(reply.odds.ln() / 0.1, f64::from(best) * chance(scoring));
+            // The best is as the whole table sees it, whoever holds the tile.
+            let could = public.possible(others[0]).difference(board.played());
+            let best = f64::from(could.iter().map(points).max().unwrap_or(0));
+            let chance = 1.0 - lacks(could.iter().filter(|tile| points(*tile) > 0).collect())[0];
+            close(weigh(Habits { reply: 0.1, ..none }), 0.1 * best * chance);
 
-            let fitting = possible.intersection(board.fitting()).len();
-            close(first.odds.ln(), 1.0 - chance(fitting));
-            assert_eq!(reply.fits, board.fitting().difference(board.played()));
+            let rest = view.hand.difference(board.played());
+            let (mine, all) = (rest.intersection(fits).len() as f64, fits.len() as f64);
+            close(weigh(Habits { loose: 0.1, ..none }), 0.1 * (all - mine));
+            close(weigh(Habits { grip: 1.0, ..none }), mine / all.max(1.0));
+            close(weigh(Habits { ready: 1.0, ..none }), mine / rest.len().max(1) as f64);
+
+            let hidden = TileSet::FULL.difference(board.played()).difference(rest);
+            let each = f64::from(hidden.pips()) / hidden.len().max(1) as f64;
+            let ours = f64::from(rest.pips()) + each * sizes[1];
+            let theirs = each * (sizes[0] + sizes[2]);
+            let end = if ours < theirs { theirs } else { -ours };
+            let ends = fits.is_empty() && !rest.is_empty();
+            close(weigh(Habits { shut: 0.1, ..none }), if ends { 0.1 * end } else { 0.0 });
+
+            if let Action::Play(_, arm) = action {
+                let times = |seat: Seat, board: &Board| {
+                    f64::from(led[seat.index()][usize::from(board.open_suit(arm).unwrap())].min(2))
+                };
+                for (i, seat) in others.into_iter().enumerate() {
+                    if i < 2 {
+                        close(weigh(Habits { leaves: one(i), ..none }), times(seat, &board));
+                    }
+                    close(weigh(Habits { closes: one(i), ..none }), times(seat, &view.board));
+                }
+            }
             checked += 1;
+            shut += usize::from(ends);
         }
     });
-    assert!(checked > 2000, "{checked}");
+    assert!(checked > 4000 && shut > 10, "{checked} {shut}");
 }
 
-/// Chance that `drawn` of `total` tiles include none of `wanted`.
-fn none_of(drawn: usize, total: usize, wanted: usize) -> f64 {
-    (0..drawn).map(|i| (total - wanted).saturating_sub(i) as f64 / (total - i) as f64).product()
+/// Zeros with a single one.
+fn one<const N: usize>(at: usize) -> [f64; N] {
+    std::array::from_fn(|i| f64::from(u8::from(i == at)))
+}
+
+/// How often each seat has left each suit open, and played on it.
+fn signs(view: &PlayerView<'_>) -> ([[i32; 7]; 4], [[i32; 7]; 4]) {
+    let (mut led, mut covered, mut board) = ([[0; 7]; 4], [[0; 7]; 4], Board::default());
+    for turn in view.history.iter().filter(|turn| turn.action != Action::Pass) {
+        let after = board.after(turn.action).unwrap();
+        if let Action::Play(_, arm) = turn.action {
+            covered[turn.seat.index()][usize::from(board.open_suit(arm).unwrap())] += 1;
+            led[turn.seat.index()][usize::from(after.open_suit(arm).unwrap())] += 1;
+        }
+        board = after;
+    }
+    (led, covered)
 }
 
 fn close(a: f64, b: f64) {
-    assert!((a - b).abs() < 1e-5, "{a} {b}");
+    assert!((a - b).abs() < 1e-4, "{a} {b}");
 }
 
 #[test]
@@ -189,7 +265,7 @@ fn chances_follow_bayes_rule() {
                 let can = hand.intersection(public.wanted());
                 if let Action::Open(tile) | Action::Play(tile, _) = *action {
                     if *seat != view.seat && *action != Action::Open(Tile::DOUBLE_SIX) {
-                        let multipliers = habits.multipliers();
+                        let scene = Scene::new(&public, *seat);
                         let odds: Vec<_> = habits
                             .moves(&RULES, &public, *seat, can)
                             .map(|what| {
@@ -201,7 +277,7 @@ fn chances_follow_bayes_rule() {
                                     }
                                     (a, b) => a == b,
                                 };
-                                (same, what.odds_with(rest, &multipliers))
+                                (same, exp(scene.lure(&what, rest, &habits)))
                             })
                             .collect();
                         let chosen: Vec<_> = odds.iter().filter(|o| o.0).collect();

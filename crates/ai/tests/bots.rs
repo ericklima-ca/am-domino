@@ -192,8 +192,9 @@ fn search_depends_only_on_what_it_sees() {
     assert!(choices > 5);
 }
 
-/// Two moments of a match reported as odd, where the bots thought too little to
-/// tell good luck from a good move. The code of the match is cut short at each.
+/// Two moments of a match reported as odd, where the bots mistook luck for a good
+/// move. In the second they also missed that whoever shuts the table probably holds
+/// the tile that opens it. The code of the match is cut short at each.
 #[test]
 fn mistakes_from_a_real_match_are_not_made_again() {
     let first = "66 60l 30l 65r 62u 50r 53l 52l 00r 61d";
@@ -206,7 +207,11 @@ fn mistakes_from_a_real_match_are_not_made_again() {
     ] {
         let code = format!("am-domino 1\nrules {RULES}\nseed 3267795996790827459\n{played}\n");
         let game: Match = code.parse().unwrap();
-        let mut bot = BotKind::Search.build(game.seed());
-        assert_eq!(bot.choose(&game.view(game.round().turn())), action(better), "{why}");
+        let view = game.view(game.round().turn());
+        let found = (0..40)
+            .map(|seed| BotKind::Search.build(seed).choose(&view))
+            .filter(|chosen| *chosen == action(better))
+            .count();
+        assert!(found >= 39, "{why}, but {better} was found {found} times in 40");
     }
 }

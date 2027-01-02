@@ -3,7 +3,7 @@ use std::ops::Range;
 use am_domino_core::{Action, PlayerView, Rng, Seat, Tile, TileSet};
 
 use crate::deals::Deals;
-use crate::habits::{Habits, Move};
+use crate::habits::{Habits, Move, Scene, exp};
 use crate::public::Public;
 
 /// How the hidden tiles may be dealt, and how likely each deal is given what
@@ -51,8 +51,7 @@ impl Belief {
 /// What the other players' choices say about their hands.
 struct Clues {
     clues: Vec<Clue>,
-    multipliers: [f64; 7],
-    whims: f64,
+    habits: Habits,
     /// Doubles each seat has played, and how many in a hand mean a new deal.
     doubles: [usize; 4],
     reshuffle: usize,
@@ -63,6 +62,7 @@ struct Clue {
     seat: Seat,
     /// What they have played since, this choice included.
     since: TileSet,
+    scene: Scene,
     /// What they might have played instead, in order of tile.
     moves: Vec<Move>,
     tiles: TileSet,
@@ -86,13 +86,7 @@ impl Clues {
             }
             public.see(turn.seat, turn.action);
         }
-        Clues {
-            clues,
-            multipliers: habits.multipliers(),
-            whims: habits.whims,
-            doubles,
-            reshuffle: usize::from(view.rules.reshuffle),
-        }
+        Clues { clues, habits: *habits, doubles, reshuffle: usize::from(view.rules.reshuffle) }
     }
 
     /// Odds that hands like these would have been played the way they were.
@@ -112,7 +106,7 @@ impl Clues {
         let odds = |what: &Move| {
             let mut rest = hand;
             rest.remove(what.tile);
-            what.odds_with(rest, &self.multipliers)
+            exp(clue.scene.lure(what, rest, &self.habits))
         };
         let (mut all, mut count) = (0.0, 0);
         for tile in hand.intersection(clue.tiles).iter() {
@@ -120,7 +114,8 @@ impl Clues {
             all += moves.iter().map(odds).sum::<f64>();
             count += moves.len();
         }
-        (1.0 - self.whims) * odds(&clue.moves[clue.chosen]) / all + self.whims / count as f64
+        let whims = self.habits.whims;
+        (1.0 - whims) * odds(&clue.moves[clue.chosen]) / all + whims / count as f64
     }
 }
 
@@ -147,7 +142,8 @@ impl Clue {
         for i in 1..starts.len() {
             starts[i] += starts[i - 1];
         }
-        Some(Clue { seat: turn.seat, since, moves, tiles, starts, chosen })
+        let scene = Scene::new(public, turn.seat);
+        Some(Clue { seat: turn.seat, since, scene, moves, tiles, starts, chosen })
     }
 
     fn range(&self, tile: Tile) -> Range<usize> {
