@@ -129,7 +129,7 @@ test('tiles of real matches never overlap, leave the table or come apart', () =>
 			}
 			if (state.status === 'roundOver') game.nextRound();
 			else if (state.turn === 0) game.play(state.legal[turn % state.legal.length]);
-			else game.botTurn();
+			else game.play(game.botAction('heuristic'));
 		}
 	}
 	// A tile is two units long; below this, pips are hard to read on a phone.
@@ -166,7 +166,7 @@ test('a tile stays where it was laid, which is where it was shown', () => {
 				if (status === 'matchOver') break;
 				game.nextRound();
 			} else if (seat === 0) game.play(legal[turn % legal.length]);
-			else game.botTurn();
+			else game.play(game.botAction('heuristic'));
 		}
 	}
 }, SLOW);

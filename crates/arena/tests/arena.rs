@@ -1,6 +1,6 @@
 //! Fairness and reproducibility of the tournaments.
 
-use am_domino_ai::{Bot, BotKind};
+use am_domino_ai::{Bot, BotKind, Search, Settings};
 use am_domino_arena::{Config, REASONS, Tally, run};
 use am_domino_core::{Action, PlayerView, Ruleset};
 
@@ -28,8 +28,9 @@ fn results_do_not_depend_on_threads() {
 fn a_bot_exactly_ties_itself() {
     // Same deals and same seeds by seat: the swapped match is a mirror image.
     for kind in BotKind::ALL {
-        let tally = play(kind, kind, 200, 2);
-        assert_eq!(tally.pairs, [0, 200, 0]);
+        let pairs = if kind == BotKind::Search { 4 } else { 200 };
+        let tally = play(kind, kind, pairs, 2);
+        assert_eq!(tally.pairs, [0, pairs, 0]);
         for reason in REASONS {
             let [a, b] = tally.points_per_round(reason);
             assert_eq!(a, b);
@@ -52,10 +53,18 @@ fn naming_the_bots_the_other_way_round_mirrors_the_result() {
 
 #[test]
 fn each_bot_beats_the_one_below() {
-    for pair in BotKind::ALL.windows(2) {
+    for pair in BotKind::ALL[..3].windows(2) {
         let tally = play(pair[1], pair[0], 1000, 4);
         assert!(tally.interval().0 > 0.65, "{pair:?}: {tally:?}");
     }
+    // Even when it has to hurry, to keep this test short.
+    let hurried = Settings { playouts: 200, deals: 300, ..Settings::default() };
+    let config = Config { rules: Ruleset::AMAZONAS, seed: 1, pairs: 200, threads: 4 };
+    let tally = run(
+        &config,
+        [&|seed| Box::new(Search::new(hurried, seed)), &|seed| BotKind::Heuristic.build(seed)],
+    );
+    assert!(tally.interval().0 > 0.6, "{tally:?}");
 }
 
 #[test]

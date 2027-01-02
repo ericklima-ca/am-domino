@@ -1,9 +1,8 @@
-use am_domino_core::{Action, Board, PlayerView, Seat, TileSet};
+use am_domino_core::{PlayerView, Seat, TileSet};
 
-/// What one player can deduce about every hand from public play.
-///
-/// Nobody draws tiles, so a pass is permanent proof: that player holds nothing
-/// that fitted then, now or later in the round.
+use crate::public::Public;
+
+/// What one player can deduce about every hand from the passes.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Knowledge {
     possible: [TileSet; 4],
@@ -13,25 +12,12 @@ pub struct Knowledge {
 impl Knowledge {
     /// Reads the round's history as `view.seat` saw it.
     pub fn new(view: &PlayerView<'_>) -> Self {
-        let mut board = Board::default();
-        let mut excluded = [TileSet::EMPTY; 4];
-        for turn in view.history {
-            if turn.action == Action::Pass {
-                let lacking = match board.opening() {
-                    Some(_) => board.fitting(),
-                    None => TileSet::DOUBLES,
-                };
-                let excluded = &mut excluded[turn.seat.index()];
-                *excluded = excluded.union(lacking);
-            } else if let Some(after) = board.after(turn.action) {
-                board = after;
-            }
-        }
+        let public = Public::now(view);
         let possible = Seat::ALL.map(|seat| {
             if seat == view.seat {
                 view.hand
             } else {
-                view.unseen().difference(excluded[seat.index()])
+                view.unseen().intersection(public.possible(seat))
             }
         });
         Knowledge { possible, sizes: view.hand_sizes }

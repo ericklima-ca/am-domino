@@ -73,6 +73,11 @@ impl Tile {
         PIPS[self.0 as usize].1
     }
 
+    /// Its place among all tiles, from 0 to 27; the order has no meaning.
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+
     /// Whether this is a double (*carroça*).
     pub const fn is_double(self) -> bool {
         self.hi() == self.lo()

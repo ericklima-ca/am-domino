@@ -186,6 +186,17 @@ impl Round {
         Round { hands, board: Board::default(), turn, phase, passes: 0, points: [0; 2] }
     }
 
+    /// A round under way, with no points scored yet.
+    pub(crate) const fn resume(
+        hands: [TileSet; 4],
+        board: Board,
+        turn: Seat,
+        phase: Phase,
+        passes: u8,
+    ) -> Round {
+        Round { hands, board, turn, phase, passes, points: [0; 2] }
+    }
+
     /// The tiles `seat` holds.
     pub const fn hand(&self, seat: Seat) -> TileSet {
         self.hands[seat.index()]
