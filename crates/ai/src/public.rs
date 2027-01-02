@@ -8,6 +8,10 @@ pub(crate) struct Public {
     pub lacking: [TileSet; 4],
     /// How many tiles each seat holds.
     pub sizes: [u8; 4],
+    /// How often each seat left each suit open.
+    pub led: [[u8; 7]; 4],
+    /// How often each seat played on each suit, which closed it there.
+    pub covered: [[u8; 7]; 4],
 }
 
 impl Public {
@@ -17,7 +21,8 @@ impl Public {
         for turn in view.history.iter().filter(|turn| turn.action != Action::Pass) {
             sizes[turn.seat.index()] += 1;
         }
-        Public { board: Board::default(), lacking: [TileSet::EMPTY; 4], sizes }
+        let (lacking, never) = ([TileSet::EMPTY; 4], [[0; 7]; 4]);
+        Public { board: Board::default(), lacking, sizes, led: never, covered: never }
     }
 
     /// Where the round that `view` belongs to stands now.
@@ -43,6 +48,13 @@ impl Public {
             *lacking = lacking.union(wanted);
         } else {
             self.sizes[seat.index()] -= 1;
+        }
+        if let Action::Play(_, arm) = action {
+            for (counts, board) in [(&mut self.covered, &self.board), (&mut self.led, &board)] {
+                if let Some(suit) = board.open_suit(arm) {
+                    counts[seat.index()][usize::from(suit)] += 1;
+                }
+            }
         }
         self.board = board;
     }

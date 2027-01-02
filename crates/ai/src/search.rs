@@ -2,7 +2,7 @@ use am_domino_core::{Action, Phase, PlayerView, Rng, Round, Ruleset, Tile, TileS
 
 use crate::Bot;
 use crate::belief::Belief;
-use crate::habits::{Habits, Move};
+use crate::habits::{Habits, Move, Scene, exp};
 use crate::public::Public;
 
 /// How [`Search`] thinks.
@@ -96,14 +96,13 @@ impl Bot for Search {
 struct Table<'a> {
     rules: &'a Ruleset,
     habits: Habits,
-    multipliers: [f64; 7],
     /// What the player to move can do, and the odds that they would.
     moves: Vec<(Move, f64)>,
 }
 
 impl<'a> Table<'a> {
     fn new(rules: &'a Ruleset, habits: Habits) -> Self {
-        Table { rules, habits, multipliers: habits.multipliers(), moves: Vec::with_capacity(16) }
+        Table { rules, habits, moves: Vec::with_capacity(16) }
     }
 
     /// Plays the round to its end and returns the points made on the way.
@@ -125,11 +124,12 @@ impl<'a> Table<'a> {
             Phase::OpeningSix => TileSet::from_iter([Tile::DOUBLE_SIX]),
             _ => public.wanted(),
         });
+        let scene = Scene::new(public, seat);
         self.moves.clear();
         self.moves.extend(self.habits.moves(self.rules, public, seat, tiles).map(|what| {
             let mut rest = hand;
             rest.remove(what.tile);
-            (what, what.odds_with(rest, &self.multipliers))
+            (what, exp(scene.lure(&what, rest, &self.habits)))
         }));
         &self.moves
     }
